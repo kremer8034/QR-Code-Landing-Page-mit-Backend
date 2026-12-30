@@ -1,18 +1,18 @@
 import { fetchAll } from '@/lib/paginate';
-import { getSupabaseAdmin } from '@/lib/supabase';
+import { getDb } from '@/lib/db';
 import { Card, CardBody, PageHeader } from '@/components/ui';
 import type { Vehicle } from '@/lib/types';
 
 export const dynamic = 'force-dynamic';
 
 export default async function StatsPage() {
-  const supabase = getSupabaseAdmin();
+  const db = getDb();
   const now = Date.now();
   const since30 = new Date(now - 30 * 24 * 60 * 60 * 1000).toISOString();
 
   // Pull recent scans and aggregate in memory.
   const list = await fetchAll<{ vehicle_id: string; created_at: string }>((a, b) =>
-    supabase
+    db
       .from('scans')
       .select('vehicle_id, created_at')
       .gte('created_at', since30)
@@ -34,15 +34,15 @@ export default async function StatsPage() {
     else cur.count++;
   }
 
-  const { count: total } = await supabase.from('scans').select('id', { count: 'exact', head: true });
+  const { count: total } = await db.from('scans').select('id', { count: 'exact', head: true });
 
   const ranked = [...perVehicle.entries()].sort((a, b) => b[1].count - a[1].count);
   let vehicleMap = new Map<string, Vehicle>();
   if (ranked.length) {
-    const vs = await fetchAll<Vehicle>((a, b) => supabase.from('vehicles').select('*').order('id').range(a, b));
+    const vs = await fetchAll<Vehicle>((a, b) => db.from('vehicles').select('*').order('id').range(a, b));
     vehicleMap = new Map(vs.map((v) => [v.id, v]));
   }
-  const { data: groups } = await supabase.from('groups').select('id, name');
+  const { data: groups } = await db.from('groups').select('id, name');
   const groupNames = new Map(((groups as { id: string; name: string }[]) ?? []).map((g) => [g.id, g.name]));
 
   const fmt = (iso: string) => new Date(iso).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Europe/Berlin' });

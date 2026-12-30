@@ -1,4 +1,4 @@
-import { supabasePublicUrl } from './supabase';
+import { fileUrl } from './file-url';
 
 /**
  * Curated set of built-in button icon templates (lucide-react names).
@@ -54,7 +54,7 @@ export function parseIcon(icon: string | null | undefined): ParsedIcon {
   if (!icon) return { kind: 'lucide', value: 'Link' };
   if (icon.startsWith('custom:')) {
     const path = icon.slice('custom:'.length);
-    return { kind: 'custom', value: path, url: supabasePublicUrl('icons', path) };
+    return { kind: 'custom', value: path, url: fileUrl('icons', path) };
   }
   if (icon.startsWith('lucide:')) {
     return { kind: 'lucide', value: icon.slice('lucide:'.length) };

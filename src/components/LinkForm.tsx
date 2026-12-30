@@ -7,9 +7,8 @@ import { VehiclePicker } from '@/components/VehiclePicker';
 import { CONTENT_TYPES, defaultIconFor } from '@/lib/content';
 import type { ContentType } from '@/lib/types';
 
-// Vercel caps serverless / Server Action request bodies at ~4.5 MB. Keep a safe
-// margin so uploads never hit the platform limit (which would crash the page).
-const MAX_UPLOAD_BYTES = 4 * 1024 * 1024; // 4 MB
+// Stays below the 25 MB request limit set in next.config.mjs.
+const MAX_UPLOAD_BYTES = 20 * 1024 * 1024; // 20 MB
 
 /** Downscale + re-encode a raster image in the browser to keep it small. */
 async function compressImage(file: File): Promise<File> {
@@ -103,7 +102,7 @@ export function LinkForm({
       try {
         const prepared = await compressImage(file);
         if (prepared.size > MAX_UPLOAD_BYTES) {
-          setError('Das Bild ist auch nach der Komprimierung zu groß (max. 4 MB). Bitte ein kleineres Bild verwenden.');
+          setError('Das Bild ist auch nach der Komprimierung zu groß (max. 20 MB). Bitte ein kleineres Bild verwenden.');
           setBusy(false);
           return;
         }
@@ -116,7 +115,7 @@ export function LinkForm({
           fileInput!.files = dt.files;
         } catch {
           if (file.size > MAX_UPLOAD_BYTES) {
-            setError('Das Bild ist zu groß (max. 4 MB) und konnte im Browser nicht verkleinert werden.');
+            setError('Das Bild ist zu groß (max. 20 MB) und konnte im Browser nicht verkleinert werden.');
             setBusy(false);
             return;
           }
@@ -135,7 +134,7 @@ export function LinkForm({
     // the user gets a clear message instead of a failed request.
     if (file && type !== 'image' && file.size > MAX_UPLOAD_BYTES) {
       e.preventDefault();
-      setError('Die Datei ist zu groß (max. 4 MB). Bitte eine kleinere Datei verwenden.');
+      setError('Die Datei ist zu groß (max. 20 MB). Bitte eine kleinere Datei verwenden.');
       return;
     }
 

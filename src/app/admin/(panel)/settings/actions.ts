@@ -2,21 +2,24 @@
 
 import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
-import { getSupabaseAdmin, supabasePublicUrl } from '@/lib/supabase';
+import { getDb } from '@/lib/db';
+import { deleteFile, saveFile } from '@/lib/files';
+import { fileUrl, logoPath } from '@/lib/file-url';
+import { getSettings } from '@/lib/settings';
 import { requireSession, requireAdmin } from '@/lib/guard';
 import { hashPassword } from '@/lib/auth';
 import { checkUpload, hasFile, RASTER } from '@/lib/upload';
 import { hexColor, isUuid, sanitizeWebUrl } from '@/lib/validate';
 
 async function saveSettings(patch: Record<string, unknown>, tab: string) {
-  const { error } = await getSupabaseAdmin().from('settings').upsert({ id: 1, ...patch });
+  const { error } = await getDb().from('settings').upsert({ id: 1, ...patch });
   if (error) redirect(`/admin/settings?error=save&tab=${tab}`);
   revalidatePath('/admin/settings');
 }
 
 export async function updateBranding(formData: FormData) {
   await requireSession();
-  const supabase = getSupabaseAdmin();
+  const db = getDb();
 
   const rawBase = String(formData.get('qr_base_url') ?? '').trim();
   const baseUrl = sanitizeWebUrl(rawBase)?.replace(/\/+$/, '') ?? null;
@@ -37,13 +40,15 @@ export async function updateBranding(formData: FormData) {
     const file = await checkUpload(logo, [...RASTER, 'svg']);
     if (!file) redirect('/admin/settings?error=file');
     const path = `logo-${file.name}`;
-    const { error } = await supabase.storage.from('branding').upload(path, file.bytes, { contentType: file.mime });
-    if (error) redirect('/admin/settings?error=file');
-    patch.logo_url = supabasePublicUrl('branding', path);
+    if (!(await saveFile('branding', path, file.bytes, file.mime))) redirect('/admin/settings?error=file');
+    patch.logo_url = fileUrl('branding', path);
   }
   if (formData.get('remove_logo') !== null) patch.logo_url = null;
 
+  const oldLogo = logoPath((await getSettings()).logo_url);
   await saveSettings(patch, 'branding');
+  // Remove the replaced logo only once the settings no longer point to it.
+  if (oldLogo && 'logo_url' in patch) await deleteFile('branding', oldLogo);
   revalidatePath('/', 'layout');
   redirect('/admin/settings?saved=branding');
 }
@@ -107,12 +112,12 @@ export async function sendTestEmail(formData: FormData) {
 
 export async function createUser(formData: FormData) {
   await requireAdmin();
-  const supabase = getSupabaseAdmin();
+  const db = getDb();
   const email = String(formData.get('email') ?? '').trim().toLowerCase();
   const password = String(formData.get('password') ?? '');
   if (!email || password.length < 10) redirect('/admin/settings?error=user&tab=users');
   const { hash, salt } = await hashPassword(password);
-  const { error } = await supabase.from('admin_users').insert({
+  const { error } = await db.from('admin_users').insert({
     email,
     name: String(formData.get('name') ?? '').trim(),
     role: String(formData.get('role') ?? 'editor') === 'admin' ? 'admin' : 'editor',
@@ -127,12 +132,12 @@ export async function createUser(formData: FormData) {
 
 export async function resetUserPassword(formData: FormData) {
   await requireAdmin();
-  const supabase = getSupabaseAdmin();
+  const db = getDb();
   const id = String(formData.get('id') ?? '');
   const password = String(formData.get('password') ?? '');
   if (!id || password.length < 10) redirect('/admin/settings?error=user&tab=users');
   const { hash, salt } = await hashPassword(password);
-  await supabase.from('admin_users').update({ password_hash: hash, password_salt: salt, reset_token_hash: null, reset_expires: null }).eq('id', id);
+  await db.from('admin_users').update({ password_hash: hash, password_salt: salt, reset_token_hash: null, reset_expires: null }).eq('id', id);
   redirect('/admin/settings?saved=user&tab=users');
 }
 
@@ -140,7 +145,7 @@ export async function deleteUser(formData: FormData) {
   const me = await requireAdmin();
   const id = String(formData.get('id') ?? '');
   if (id && id !== me.id) {
-    await getSupabaseAdmin().from('admin_users').delete().eq('id', id);
+    await getDb().from('admin_users').delete().eq('id', id);
   }
   revalidatePath('/admin/settings');
   redirect('/admin/settings?saved=user&tab=users');
@@ -148,14 +153,13 @@ export async function deleteUser(formData: FormData) {
 
 export async function uploadIcon(formData: FormData) {
   await requireSession();
-  const supabase = getSupabaseAdmin();
+  const db = getDb();
   const file = formData.get('icon_file');
   const checked = await checkUpload(file, [...RASTER, 'svg']);
   if (!checked || !hasFile(file)) redirect('/admin/settings?error=icon&tab=icons');
   const path = `icon-${checked.name}`;
-  const { error } = await supabase.storage.from('icons').upload(path, checked.bytes, { contentType: checked.mime });
-  if (error) redirect('/admin/settings?error=icon&tab=icons');
-  await supabase.from('icons').insert({
+  if (!(await saveFile('icons', path, checked.bytes, checked.mime))) redirect('/admin/settings?error=icon&tab=icons');
+  await db.from('icons').insert({
     name: String(formData.get('icon_name') ?? '').trim() || file.name,
     storage_path: path,
   });
@@ -165,11 +169,11 @@ export async function uploadIcon(formData: FormData) {
 
 export async function deleteIcon(formData: FormData) {
   await requireSession();
-  const supabase = getSupabaseAdmin();
+  const db = getDb();
   const id = String(formData.get('id') ?? '');
   if (isUuid(id)) {
-    const { data } = await supabase.from('icons').delete().eq('id', id).select('storage_path').maybeSingle();
-    if (data?.storage_path) await supabase.storage.from('icons').remove([data.storage_path]);
+    const { data } = await db.from('icons').delete().eq('id', id).select('storage_path').maybeSingle();
+    if (data?.storage_path) await deleteFile('icons', data.storage_path);
   }
   revalidatePath('/admin/settings');
   redirect('/admin/settings?saved=icon&tab=icons');

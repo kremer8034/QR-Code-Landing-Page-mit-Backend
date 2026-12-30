@@ -1,6 +1,6 @@
 import { redirect } from 'next/navigation';
 import { countAdminUsers } from '@/lib/auth';
-import { isSupabaseConfigured } from '@/lib/supabase';
+import { isDbConfigured } from '@/lib/db';
 import { setupAction } from '../auth-actions';
 import { Alert, Button, Card, CardBody, Field, Input } from '@/components/ui';
 
@@ -13,7 +13,7 @@ export default async function SetupPage({
 }) {
   const { error } = await searchParams;
 
-  if (!isSupabaseConfigured()) redirect('/admin/login');
+  if (!isDbConfigured()) redirect('/admin/login');
 
   const users = await countAdminUsers().catch(() => -1);
   if (users !== 0) redirect('/admin/login');
@@ -36,6 +36,12 @@ export default async function SetupPage({
             </div>
           ) : null}
 
+          {error === 'restore' ? (
+            <div className="mb-4">
+              <Alert kind="error">Die Sicherung konnte nicht eingespielt werden. Es wurde nichts verändert.</Alert>
+            </div>
+          ) : null}
+
           <form action={setupAction} className="space-y-4">
             <Field label="Name">
               <Input name="name" type="text" autoComplete="name" />
@@ -47,6 +53,13 @@ export default async function SetupPage({
               <Input name="password" type="password" autoComplete="new-password" required minLength={10} />
             </Field>
             <Button type="submit" className="w-full">Konto anlegen &amp; anmelden</Button>
+          </form>
+
+          <form action="/api/restore" method="post" encType="multipart/form-data" className="mt-8 pt-6 border-t border-gray-200 space-y-4">
+            <Field label="Oder: Sicherung einspielen" hint="Datei aus Einstellungen → Sicherung.">
+              <input type="file" name="backup" accept=".jsonl" required className="block w-full text-sm" />
+            </Field>
+            <Button type="submit" variant="ghost" className="w-full">Sicherung einspielen</Button>
           </form>
         </CardBody>
       </Card>

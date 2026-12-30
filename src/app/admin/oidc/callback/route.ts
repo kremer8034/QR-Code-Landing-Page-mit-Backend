@@ -2,7 +2,7 @@ import { cookies } from 'next/headers';
 import * as client from 'openid-client';
 import { emailDomainAllowed, getOidcConfig, oidcRedirectUri } from '@/lib/oidc';
 import { publicOrigin } from '@/lib/origin';
-import { getSupabaseAdmin } from '@/lib/supabase';
+import { getDb } from '@/lib/db';
 import { createSession } from '@/lib/auth';
 import type { AdminUser } from '@/lib/types';
 
@@ -60,21 +60,21 @@ export async function GET(request: Request) {
     String(claims.displayName ?? claims.name ?? `${claims.given_name ?? ''} ${claims.family_name ?? ''}`).trim();
   if (!sub) return Response.redirect(`${origin}/admin/login?error=oidc_claims`, 302);
 
-  const supabase = getSupabaseAdmin();
+  const db = getDb();
 
   // Match by oidc_sub first, then by email (to link an existing local account).
   let user: AdminUser | null = null;
   {
-    const { data } = await supabase.from('admin_users').select('*').eq('oidc_sub', sub).maybeSingle();
+    const { data } = await db.from('admin_users').select('*').eq('oidc_sub', sub).maybeSingle();
     user = (data as AdminUser) ?? null;
   }
   if (!user && emailTrusted) {
-    const { data } = await supabase.from('admin_users').select('*').eq('email', email).maybeSingle();
+    const { data } = await db.from('admin_users').select('*').eq('email', email).maybeSingle();
     user = (data as AdminUser) ?? null;
     // An account already tied to another SSO identity must not be taken over.
     if (user?.oidc_sub) return Response.redirect(`${origin}/admin/login?error=oidc_nouser`, 302);
     if (user) {
-      await supabase.from('admin_users').update({ oidc_sub: sub, provider: 'oidc' }).eq('id', user.id);
+      await db.from('admin_users').update({ oidc_sub: sub, provider: 'oidc' }).eq('id', user.id);
       user = { ...user, provider: 'oidc' };
     }
   }
@@ -87,7 +87,7 @@ export async function GET(request: Request) {
     if (!emailTrusted || !emailDomainAllowed(email, settings.oidc_allowed_domains)) {
       return Response.redirect(`${origin}/admin/login?error=oidc_domain`, 302);
     }
-    const { data } = await supabase
+    const { data } = await db
       .from('admin_users')
       .insert({ email, name, role: 'editor', provider: 'oidc', oidc_sub: sub })
       .select('*')
@@ -99,7 +99,7 @@ export async function GET(request: Request) {
     return Response.redirect(`${origin}/admin/login?error=oidc_inactive`, 302);
   }
 
-  await supabase.from('admin_users').update({ last_login: new Date().toISOString() }).eq('id', user.id);
+  await db.from('admin_users').update({ last_login: new Date().toISOString() }).eq('id', user.id);
   await createSession(user);
 
   return Response.redirect(`${origin}/admin`, 302);

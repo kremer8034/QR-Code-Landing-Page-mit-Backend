@@ -17,7 +17,7 @@ export async function POST(request: Request) {
     if (!allow(`scan:${ip}`, 60, 60 * 1000)) return new Response('too many requests', { status: 429 });
     // Store only a salted hash of the IP (privacy: no raw IPs persisted).
     const ipHash = ip !== 'unknown'
-      ? createHash('sha256').update(ip + (process.env.SESSION_SECRET || process.env.SUPABASE_SERVICE_ROLE_KEY || '')).digest('hex').slice(0, 32)
+      ? createHash('sha256').update(ip + (process.env.SESSION_SECRET || '')).digest('hex').slice(0, 32)
       : undefined;
 
     await recordScan(vehicleId, { ua, referrer, ipHash });

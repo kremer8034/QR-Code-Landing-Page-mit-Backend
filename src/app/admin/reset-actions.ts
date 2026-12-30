@@ -2,7 +2,7 @@
 
 import { redirect } from 'next/navigation';
 import { createHash, randomBytes } from 'node:crypto';
-import { getSupabaseAdmin } from '@/lib/supabase';
+import { getDb } from '@/lib/db';
 import { getSettings } from '@/lib/settings';
 import { publicOrigin } from '@/lib/origin';
 import { allow, clientIp } from '@/lib/ratelimit';
@@ -32,8 +32,8 @@ export async function forgotPasswordAction(formData: FormData) {
       if (user && user.active && user.provider === 'local' && smtpConfigured(settings)) {
         const token = randomBytes(32).toString('hex');
         const expires = new Date(Date.now() + 60 * 60 * 1000).toISOString(); // 1 hour
-        const supabase = getSupabaseAdmin();
-        await supabase
+        const db = getDb();
+        await db
           .from('admin_users')
           .update({ reset_token_hash: hashToken(token), reset_expires: expires })
           .eq('id', user.id);
@@ -77,8 +77,8 @@ export async function resetPasswordAction(formData: FormData) {
   if (password.length < 10) redirect(`/admin/reset?token=${encodeURIComponent(token)}&error=weak`);
   if (password !== password2) redirect(`/admin/reset?token=${encodeURIComponent(token)}&error=mismatch`);
 
-  const supabase = getSupabaseAdmin();
-  const { data } = await supabase
+  const db = getDb();
+  const { data } = await db
     .from('admin_users')
     .select('*')
     .eq('reset_token_hash', hashToken(token))
@@ -90,7 +90,7 @@ export async function resetPasswordAction(formData: FormData) {
   }
 
   const { hash, salt } = await hashPassword(password);
-  await supabase
+  await db
     .from('admin_users')
     .update({ password_hash: hash, password_salt: salt, reset_token_hash: null, reset_expires: null })
     .eq('id', user!.id);

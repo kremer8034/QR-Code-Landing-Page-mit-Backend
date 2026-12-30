@@ -1,7 +1,7 @@
 import { redirect } from 'next/navigation';
 import { validateSession, countAdminUsers } from '@/lib/auth';
 import { getSettings } from '@/lib/settings';
-import { isSupabaseConfigured } from '@/lib/supabase';
+import { isDbConfigured } from '@/lib/db';
 import { loginAction } from '../auth-actions';
 import { Alert, Button, Card, CardBody, Field, Input } from '@/components/ui';
 
@@ -10,11 +10,11 @@ export const dynamic = 'force-dynamic';
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string; reset?: string }>;
+  searchParams: Promise<{ error?: string; reset?: string; restored?: string }>;
 }) {
-  const { error, reset } = await searchParams;
+  const { error, reset, restored } = await searchParams;
 
-  if (!isSupabaseConfigured()) {
+  if (!isDbConfigured()) {
     return (
       <div className="min-h-screen flex items-center justify-center p-6">
         <Card className="max-w-md w-full">
@@ -22,8 +22,8 @@ export default async function LoginPage({
             <h1 className="text-xl font-bold mb-3">Konfiguration erforderlich</h1>
             <Alert kind="error">
               Die Datenbank ist noch nicht verbunden. Bitte setzen Sie die Umgebungsvariablen
-              <code className="mx-1">SUPABASE_URL</code> und
-              <code className="mx-1">SUPABASE_SERVICE_ROLE_KEY</code> und starten Sie die App neu.
+              <code className="mx-1">DB_HOST</code>, <code className="mr-1">DB_NAME</code>,
+              <code className="mr-1">DB_USER</code> und <code className="mr-1">DB_PASSWORD</code> starten Sie die App neu.
             </Alert>
           </CardBody>
         </Card>
@@ -70,6 +70,12 @@ export default async function LoginPage({
           {reset ? (
             <div className="mb-4">
               <Alert kind="success">Ihr Passwort wurde geändert. Sie können sich jetzt anmelden.</Alert>
+            </div>
+          ) : null}
+
+          {restored ? (
+            <div className="mb-4">
+              <Alert kind="success">Die Sicherung wurde eingespielt. Melden Sie sich mit Ihrem bisherigen Konto an.</Alert>
             </div>
           ) : null}
 

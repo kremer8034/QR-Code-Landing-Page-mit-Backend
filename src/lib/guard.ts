@@ -1,6 +1,6 @@
 import { redirect } from 'next/navigation';
 import { validateSession, countAdminUsers } from './auth';
-import { isSupabaseConfigured } from './supabase';
+import { isDbConfigured } from './db';
 import type { SessionUser } from './types';
 
 /**
@@ -9,7 +9,7 @@ import type { SessionUser } from './types';
  * re-validated against the database on every call.
  */
 export async function requireSession(): Promise<SessionUser> {
-  if (!isSupabaseConfigured()) {
+  if (!isDbConfigured()) {
     redirect('/admin/login?error=config');
   }
   const session = await validateSession();

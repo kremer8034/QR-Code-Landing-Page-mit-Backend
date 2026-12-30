@@ -1,4 +1,4 @@
-import { getSupabaseAdmin } from '@/lib/supabase';
+import { getDb } from '@/lib/db';
 import { Button, Card, CardBody, Field, Input, LinkButton, PageHeader, Textarea } from '@/components/ui';
 import { createGroup, updateGroup, deleteGroup } from './actions';
 import type { Group } from '@/lib/types';
@@ -6,12 +6,12 @@ import type { Group } from '@/lib/types';
 export const dynamic = 'force-dynamic';
 
 export default async function GroupsPage() {
-  const supabase = getSupabaseAdmin();
-  const { data } = await supabase.from('groups').select('*').order('name');
+  const db = getDb();
+  const { data } = await db.from('groups').select('*').order('name');
   const groups = (data as Group[]) ?? [];
 
   // Count vehicles per group.
-  const { data: vehicleGroups } = await supabase.from('vehicles').select('group_id');
+  const { data: vehicleGroups } = await db.from('vehicles').select('group_id');
   const counts = new Map<string, number>();
   for (const v of (vehicleGroups as { group_id: string | null }[]) ?? []) {
     if (v.group_id) counts.set(v.group_id, (counts.get(v.group_id) ?? 0) + 1);

@@ -2,7 +2,7 @@ import { cookies } from 'next/headers';
 import { createHmac, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 import { SignJWT, jwtVerify } from 'jose';
-import { getSupabaseAdmin } from './supabase';
+import { getDb } from './db';
 import type { AdminUser, SessionUser } from './types';
 
 const COOKIE_NAME = 'qrfm_session';
@@ -11,7 +11,7 @@ const SESSION_DAYS = 7;
 function sessionSecret(): Uint8Array {
   // Fallback so the app still works if SESSION_SECRET is unset. Never fall back
   // to a constant: the source is public, so anyone could forge a session.
-  const secret = process.env.SESSION_SECRET || process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const secret = process.env.SESSION_SECRET;
   if (!secret) throw new Error('SESSION_SECRET ist nicht gesetzt.');
   return new TextEncoder().encode(secret);
 }
@@ -87,8 +87,8 @@ export async function validateSession(): Promise<SessionUser | null> {
   const session = await readToken();
   if (!session) return null;
   try {
-    const supabase = getSupabaseAdmin();
-    const { data } = await supabase
+    const db = getDb();
+    const { data } = await db
       .from('admin_users')
       .select('id, email, name, role, active, password_hash')
       .eq('id', session.id)
@@ -105,8 +105,8 @@ export async function validateSession(): Promise<SessionUser | null> {
 // User lookup helpers
 // ---------------------------------------------------------------------------
 export async function countAdminUsers(): Promise<number> {
-  const supabase = getSupabaseAdmin();
-  const { count, error } = await supabase
+  const db = getDb();
+  const { count, error } = await db
     .from('admin_users')
     .select('id', { count: 'exact', head: true });
   // Never report 0 on a failed query: 0 opens the public first-time setup.
@@ -115,12 +115,12 @@ export async function countAdminUsers(): Promise<number> {
 }
 
 export async function findUserByEmail(email: string): Promise<AdminUser | null> {
-  const supabase = getSupabaseAdmin();
+  const db = getDb();
   // Exact, case-insensitive match. Emails are always stored lower-cased, so a
   // plain equality check avoids any LIKE/ilike wildcard interpretation of the
   // user-supplied value (e.g. "%").
   const normalized = email.trim().toLowerCase();
-  const { data } = await supabase
+  const { data } = await db
     .from('admin_users')
     .select('*')
     .eq('email', normalized)
@@ -135,7 +135,7 @@ export async function authenticate(email: string, password: string): Promise<Adm
   const ok = await verifyPassword(password, usable ? user.password_hash! : '00'.repeat(64), usable ? user.password_salt! : 'x');
   if (!usable || !ok) return null;
 
-  const supabase = getSupabaseAdmin();
-  await supabase.from('admin_users').update({ last_login: new Date().toISOString() }).eq('id', user.id);
+  const db = getDb();
+  await db.from('admin_users').update({ last_login: new Date().toISOString() }).eq('id', user.id);
   return user;
 }

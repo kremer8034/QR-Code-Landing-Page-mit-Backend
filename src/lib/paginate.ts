@@ -1,4 +1,4 @@
-const PAGE = 1000; // Supabase returns at most 1000 rows per request
+const PAGE = 1000; // keeps a single query small
 
 /** Reads all rows of a query page by page. The query needs a stable, unique order. */
 export async function fetchAll<T>(

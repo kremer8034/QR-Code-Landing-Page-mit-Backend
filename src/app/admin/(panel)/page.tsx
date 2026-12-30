@@ -1,21 +1,21 @@
 import Link from 'next/link';
 import { fetchAll } from '@/lib/paginate';
-import { getSupabaseAdmin } from '@/lib/supabase';
+import { getDb } from '@/lib/db';
 import { Card, CardBody, LinkButton, PageHeader } from '@/components/ui';
 import { Car, ChevronRight, FolderTree, Link2, ScanLine } from 'lucide-react';
 
 export const dynamic = 'force-dynamic';
 
 async function count(table: string, filter?: (q: any) => any): Promise<number> {
-  const supabase = getSupabaseAdmin();
-  let q = supabase.from(table).select('id', { count: 'exact', head: true });
+  const db = getDb();
+  let q = db.from(table).select('id', { count: 'exact', head: true });
   if (filter) q = filter(q);
   const { count } = await q;
   return count ?? 0;
 }
 
 export default async function Dashboard() {
-  const supabase = getSupabaseAdmin();
+  const db = getDb();
   const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
 
   const [vehicles, groups, links, scansTotal, scans7d] = await Promise.all([
@@ -29,7 +29,7 @@ export default async function Dashboard() {
   // Top vehicles by scans (last 30 days)
   const since30 = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
   const recentScans = await fetchAll<{ vehicle_id: string }>((a, b) =>
-    supabase.from('scans').select('vehicle_id').gte('created_at', since30).order('id').range(a, b),
+    db.from('scans').select('vehicle_id').gte('created_at', since30).order('id').range(a, b),
   );
 
   const tally = new Map<string, number>();
@@ -39,7 +39,7 @@ export default async function Dashboard() {
   const topIds = [...tally.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5);
   let topVehicles: { id: string; license_plate: string; name: string; count: number }[] = [];
   if (topIds.length) {
-    const { data: vs } = await supabase
+    const { data: vs } = await db
       .from('vehicles')
       .select('id, license_plate, name')
       .in('id', topIds.map(([id]) => id));

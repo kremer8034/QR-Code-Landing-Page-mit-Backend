@@ -3,7 +3,7 @@
 // Only public pages and assets are cached. The backoffice must never end up in
 // the browser cache, where it would stay readable after signing out.
 const CACHE = 'qrfm-v2';
-const PUBLIC = /^\/(v\/|app$|_next\/static\/|api\/content\/|api\/icon$|manifest\.webmanifest$)/;
+const PUBLIC = /^\/(v\/|app$|_next\/static\/|api\/content\/|api\/files\/|api\/icon$|manifest\.webmanifest$)/;
 
 self.addEventListener('install', () => {
   self.skipWaiting();

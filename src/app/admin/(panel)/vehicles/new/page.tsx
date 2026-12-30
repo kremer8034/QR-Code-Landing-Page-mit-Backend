@@ -1,4 +1,4 @@
-import { getSupabaseAdmin } from '@/lib/supabase';
+import { getDb } from '@/lib/db';
 import { Button, Card, CardBody, Field, Input, LinkButton, PageHeader, Select, Textarea } from '@/components/ui';
 import { createVehicle } from '../actions';
 import type { Group } from '@/lib/types';
@@ -6,7 +6,7 @@ import type { Group } from '@/lib/types';
 export const dynamic = 'force-dynamic';
 
 export default async function NewVehiclePage() {
-  const { data: groups } = await getSupabaseAdmin().from('groups').select('*').order('name');
+  const { data: groups } = await getDb().from('groups').select('*').order('name');
   const groupList = (groups as Group[]) ?? [];
 
   return (

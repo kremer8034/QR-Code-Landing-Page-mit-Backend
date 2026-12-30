@@ -1,6 +1,7 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   output: 'standalone',
+  serverExternalPackages: ['mysql2'],
   reactStrictMode: true,
   poweredByHeader: false,
   experimental: {
@@ -20,6 +21,11 @@ const nextConfig = {
           { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=()' },
           { key: 'Strict-Transport-Security', value: 'max-age=31536000' },
         ],
+      },
+      // Uploaded SVGs may contain scripts: never run them when opened directly.
+      {
+        source: '/api/files/:path*',
+        headers: [{ key: 'Content-Security-Policy', value: "default-src 'none'; style-src 'unsafe-inline'; sandbox" }],
       },
       // The reset link carries a secret token in its address.
       { source: '/admin/reset', headers: [{ key: 'Referrer-Policy', value: 'no-referrer' }] },

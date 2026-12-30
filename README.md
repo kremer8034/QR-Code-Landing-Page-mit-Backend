@@ -60,11 +60,11 @@ Jedes Inhalts-Element hat einen Typ, der Eingabe und Darstellung steuert:
 ## Technik
 
 - **Next.js 16** (App Router, React 19) + **TypeScript 7** + **Tailwind CSS 4**, Node.js ab 22
-- **Supabase** (PostgreSQL + Storage)
+- **MariaDB / MySQL** (Daten und hochgeladene Dateien; Tabellen legt die App selbst an)
 - **nodemailer** (E-Mail-Versand), **pdf-lib** (Etiketten), **qrcode**,
   **openid-client** (BRK.id), **xlsx** (Import; liegt als `vendor/xlsx-0.20.3.tgz` bei,
   weil SheetJS die abgesicherten Fassungen nicht mehr bei npm veröffentlicht)
-- Deploybar auf **Vercel** und als **Docker**-Container (self-hosted, `output: standalone`)
+- Läuft als Node.js-Website bei **Hostinger** und als **Docker**-Container
 
 ### Rollen
 - **Administrator**: voller Zugriff inkl. Benutzer, SSO und E-Mail-Einstellungen.
@@ -76,9 +76,7 @@ Jedes Inhalts-Element hat einen Typ, der Eingabe und Darstellung steuert:
 ## Sicherheit
 
 - **Keine Schlüssel im Browser.** Alle Datenbankzugriffe laufen serverseitig
-  über den Supabase-Service-Role-Key. Auf allen Tabellen ist **Row Level
-  Security** aktiv (ohne Policies) – mit dem öffentlichen Anon-Key ist kein
-  Zugriff möglich.
+  mit den Zugangsdaten aus den Umgebungsvariablen.
 - **Anmeldeversuche** sind begrenzt (10 je Konto, 20 je IP-Adresse in 15 Minuten).
 - Eine **Passwortänderung** beendet alle bestehenden Sitzungen des Kontos.
 - **Sessions** als signierte, httpOnly-Cookies (JWT, 7 Tage). Jeder geschützte
@@ -90,11 +88,11 @@ Jedes Inhalts-Element hat einen Typ, der Eingabe und Darstellung steuert:
   verrät nicht, ob eine E-Mail existiert.
 - **Eingabevalidierung**: Link-URLs werden auf `http(s)` beschränkt (gefährliche
   Schemata wie `javascript:` werden abgelehnt); Such- und ID-Parameter sind
-  gegen Filter-Injection abgesichert.
+  gegen SQL-Injection abgesichert.
 - **Dateiformate** werden am Inhalt erkannt: nur PDF, PNG, JPG, GIF und WebP, für
   Logo und Symbole zusätzlich SVG.
-- **Datei-Uploads** werden serverseitig in einen **privaten** Storage-Bucket
-  geladen und ausschließlich über die App ausgeliefert.
+- **Datei-Uploads** werden serverseitig in der Datenbank
+  gespeichert und ausschließlich über die App ausgeliefert.
 - **Datenschutz**: Bei Scans wird nur ein gesalzener Hash der IP gespeichert,
   keine Roh-IP.
 - Geheimnisse (OIDC Client Secret, SMTP-Passwort) werden **nie** ins HTML
@@ -110,8 +108,7 @@ Jedes Inhalts-Element hat einen Typ, der Eingabe und Darstellung steuert:
 
 | Variable | Beschreibung |
 | --- | --- |
-| `SUPABASE_URL` | Supabase Projekt-URL, z. B. `https://xxxx.supabase.co` |
-| `SUPABASE_SERVICE_ROLE_KEY` | Service-Role-Key (Supabase → Project Settings → API). **Server-only.** |
+| `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` | Zugang zur MariaDB-/MySQL-Datenbank. Alternativ alles in `DATABASE_URL`. |
 | `SESSION_SECRET` | Langer Zufallsstring zum Signieren der Session-Cookies (`openssl rand -hex 32`). |
 | `APP_BASE_URL` | Öffentliche Adresse, z. B. `https://qr.alexkremer.click`. Hinter einem Reverse-Proxy (Hostinger, Docker) **immer setzen**: Sie wird für QR-Links, Passwort-Mails und SSO verwendet. |
 
@@ -121,12 +118,8 @@ Siehe `.env.example`.
 
 ## Erste Schritte (lokal)
 
-1. **Datenbank**: Schema unter `supabase/schema.sql` im Supabase SQL-Editor
-   ausführen und die Storage-Buckets anlegen:
-   - `branding` (öffentlich) – Logo
-   - `icons` (öffentlich) – eigene Symbole
-   - `content` (privat) – hochgeladene PDFs/Bilder
-   (Die SQL-Befehle dafür stehen als Kommentar am Ende von `schema.sql`.)
+1. **Datenbank**: eine leere MariaDB- oder MySQL-Datenbank mit Benutzer anlegen. Die
+   Tabellen erstellt die App beim ersten Zugriff.
 2. **Env** setzen (siehe `.env.example`).
 3. Starten:
    ```bash
@@ -145,40 +138,32 @@ Siehe `.env.example`.
 Die App läuft als Node.js-Website unter <https://qr.alexkremer.click>. Hostinger
 baut den verbundenen Zweig bei jedem Push neu (mit webpack statt Turbopack, weil
 Hostinger die lokalen Verbindungen sperrt, die Turbopack beim Build braucht). Die Umgebungsvariablen stehen in
-hPanel unter **Websites → qr.alexkremer.click → Umgebungsvariablen**.
+hPanel unter **Websites → qr.alexkremer.click → Umgebungsvariablen**. Die Datenbank
+liegt im selben Hosting-Paket.
 
 ---
 
-## Deployment auf Vercel
+## Sicherung und Umzug
 
-1. GitHub-Repo in Vercel importieren.
-2. Unter **Settings → Environment Variables** die o. g. Variablen setzen.
-3. Deploy. Künftige Pushes deployen automatisch.
+Unter **Einstellungen → Sicherung** lädt ein Administrator alle Daten samt Dateien
+als eine Datei herunter. In einer leeren Installation wird sie auf der Seite der
+Ersteinrichtung wieder eingespielt. Die Datei enthält auch Passwort-Hashes und das
+E-Mail-Passwort, also sicher aufbewahren.
 
-> Die QR-Codes kodieren `<Basis-URL>/v/<id>`. Solange die Basis-URL stabil bleibt
-> (eigene Domain empfohlen), bleiben alle gedruckten Codes gültig – auch wenn
-> sich die Vercel-interne Adresse ändert.
+> Die QR-Codes kodieren `<Basis-URL>/v/<id>`. Solange die Basis-URL stabil bleibt,
+> bleiben alle gedruckten Codes gültig.
 
-### Upload-Größenlimit (wichtig)
-Server-seitige Anfragen sind auf Vercel auf ca. **4,5 MB** begrenzt. Deshalb:
-- **Bilder** werden vor dem Upload **im Browser komprimiert** (max. 1600 px,
-  JPEG) – große Fotos funktionieren damit problemlos.
-- **PDFs** bis ca. 4 MB werden akzeptiert; größere Dateien werden mit einer
-  klaren Meldung abgelehnt. (Bei Bedarf lässt sich ein Direkt-Upload
-  Browser→Supabase ergänzen, der diese Grenze aufhebt.)
+Uploads sind bis 20 MB möglich; Bilder werden vorher im Browser verkleinert.
 
 ---
 
 ## Deployment via Docker (eigene Webseite)
 
 ```bash
-# .env mit SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, SESSION_SECRET füllen
+# .env mit DB_PASSWORD, SESSION_SECRET und APP_BASE_URL füllen (Datenbank startet mit)
 docker compose up -d --build
 # App läuft auf http://localhost:3000 – hinter einem Reverse-Proxy mit HTTPS betreiben
 ```
-
-Im Container greift das o. g. 4,5-MB-Limit nicht; dort sind größere Uploads
-grundsätzlich möglich (begrenzt durch Storage- und Proxy-Konfiguration).
 
 ---
 
@@ -223,9 +208,8 @@ src/
     api/                     QR-Bild, Etiketten-PDF, Inhalts-Streaming, Scan, Icon
     manifest.webmanifest/    Dynamisches PWA-Manifest
   components/                UI-Bausteine, Icon, IconPicker, VehiclePicker, …
-  lib/                       supabase, auth, guard, settings, queries, content,
+  lib/                       db, schema, files, backup, auth, guard, settings, queries, content,
                              qr, labels, mailer, oidc, validate, ids
-supabase/schema.sql          Datenbankschema (für neue Projekte)
 Dockerfile, docker-compose.yml
 ```
 

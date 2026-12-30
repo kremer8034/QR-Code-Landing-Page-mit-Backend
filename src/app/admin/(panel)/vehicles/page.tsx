@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { fetchAll } from '@/lib/paginate';
-import { getSupabaseAdmin } from '@/lib/supabase';
+import { getDb } from '@/lib/db';
 import { isUuid } from '@/lib/validate';
 import { Alert, Card, CardBody, LinkButton, PageHeader } from '@/components/ui';
 import type { Group, Vehicle } from '@/lib/types';
@@ -14,20 +14,17 @@ export default async function VehiclesPage({
   searchParams: Promise<{ q?: string; group?: string; imported?: string; skipped?: string; deleted?: string; error?: string }>;
 }) {
   const sp = await searchParams;
-  const supabase = getSupabaseAdmin();
+  const db = getDb();
 
-  const { data: groups } = await supabase.from('groups').select('*').order('name');
+  const { data: groups } = await db.from('groups').select('*').order('name');
   const groupList = (groups as Group[]) ?? [];
   const groupMap = new Map(groupList.map((g) => [g.id, g]));
 
   const list = await fetchAll<Vehicle>((from, to) => {
-    let query = supabase.from('vehicles').select('*').order('created_at', { ascending: false }).order('id');
+    let query = db.from('vehicles').select('*').order('created_at', { ascending: false }).order('id');
     if (sp.group && isUuid(sp.group)) query = query.eq('group_id', sp.group);
-    // Strip characters that are significant in PostgREST filter strings
-    // (commas, parentheses, dots, wildcards, quotes) to prevent filter
-    // injection via the `or` expression, then limit length.
-    const q = (sp.q ?? '').replace(/[%,()*."'\\]/g, ' ').trim().slice(0, 100);
-    if (q) query = query.or(`license_plate.ilike.%${q}%,name.ilike.%${q}%,vin.ilike.%${q}%`);
+    const q = (sp.q ?? '').trim().slice(0, 100);
+    if (q) query = query.search(['license_plate', 'name', 'vin'], q);
     return query.range(from, to);
   });
 

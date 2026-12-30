@@ -3,7 +3,7 @@
 import { redirect } from 'next/navigation';
 import { authenticate, countAdminUsers, createSession, destroySession, hashPassword } from '@/lib/auth';
 import { allow, clientIp, resetLimit } from '@/lib/ratelimit';
-import { getSupabaseAdmin } from '@/lib/supabase';
+import { getDb } from '@/lib/db';
 
 export async function loginAction(formData: FormData) {
   const email = String(formData.get('email') ?? '');
@@ -40,8 +40,8 @@ export async function setupAction(formData: FormData) {
   }
 
   const { hash, salt } = await hashPassword(password);
-  const supabase = getSupabaseAdmin();
-  const { data, error } = await supabase
+  const db = getDb();
+  const { data, error } = await db
     .from('admin_users')
     .insert({ name, email, role: 'admin', password_hash: hash, password_salt: salt, provider: 'local' })
     .select('id, password_hash')

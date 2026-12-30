@@ -1,6 +1,6 @@
 import { notFound } from 'next/navigation';
 import { ChevronUp, ChevronDown } from 'lucide-react';
-import { getSupabaseAdmin } from '@/lib/supabase';
+import { getDb } from '@/lib/db';
 import { Alert, Card, CardBody, LinkButton, PageHeader } from '@/components/ui';
 import { Icon } from '@/components/Icon';
 import { contentPreview, contentTypeMeta } from '@/lib/content';
@@ -13,18 +13,18 @@ export const dynamic = 'force-dynamic';
 export default async function GroupOrderPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   if (!isUuid(id)) notFound();
-  const supabase = getSupabaseAdmin();
+  const db = getDb();
 
-  const { data: groupData } = await supabase.from('groups').select('*').eq('id', id).maybeSingle();
+  const { data: groupData } = await db.from('groups').select('*').eq('id', id).maybeSingle();
   const group = groupData as Group | null;
   if (!group) notFound();
 
   // Content shown for this group: global + group-scoped placements.
-  const { data: placements } = await supabase
+  const { data: placements } = await db
     .from('link_placements')
     .select('*')
     .eq('enabled', true)
-    .or(`scope.eq.global,group_id.eq.${id}`);
+    .anyOf({ scope: 'global', group_id: id });
   const placementList = (placements as LinkPlacement[]) ?? [];
   const scopeByLink = new Map<string, string>();
   for (const p of placementList) {
@@ -37,8 +37,8 @@ export default async function GroupOrderPage({ params }: { params: Promise<{ id:
   const posMap = new Map<string, number>();
   if (linkIds.length) {
     const [{ data: links }, { data: order }] = await Promise.all([
-      supabase.from('links').select('*').in('id', linkIds),
-      supabase.from('group_link_order').select('link_id, position').eq('group_id', id),
+      db.from('links').select('*').in('id', linkIds),
+      db.from('group_link_order').select('link_id, position').eq('group_id', id),
     ]);
     items = (links as LinkItem[]) ?? [];
     for (const o of (order as { link_id: string; position: number }[]) ?? []) posMap.set(o.link_id, o.position);

@@ -1,5 +1,5 @@
 import { notFound } from 'next/navigation';
-import { getSupabaseAdmin } from '@/lib/supabase';
+import { getDb } from '@/lib/db';
 import { getSettings, resolveBaseUrl } from '@/lib/settings';
 import { publicOrigin } from '@/lib/origin';
 import { isUuid } from '@/lib/validate';
@@ -27,17 +27,17 @@ export default async function VehicleEditPage({
   const { id } = await params;
   if (!isUuid(id)) notFound();
   const sp = await searchParams;
-  const supabase = getSupabaseAdmin();
+  const db = getDb();
 
-  const { data: vehicleData } = await supabase.from('vehicles').select('*').eq('id', id).maybeSingle();
+  const { data: vehicleData } = await db.from('vehicles').select('*').eq('id', id).maybeSingle();
   const vehicle = vehicleData as Vehicle | null;
   if (!vehicle) notFound();
 
   const [{ data: groups }, { data: links }, { data: placements }, { count: scanCount }] = await Promise.all([
-    supabase.from('groups').select('*').order('name'),
-    supabase.from('links').select('*').order('label'),
-    supabase.from('link_placements').select('*'),
-    supabase.from('scans').select('id', { count: 'exact', head: true }).eq('vehicle_id', id),
+    db.from('groups').select('*').order('name'),
+    db.from('links').select('*').order('label'),
+    db.from('link_placements').select('*'),
+    db.from('scans').select('id', { count: 'exact', head: true }).eq('vehicle_id', id),
   ]);
 
   const groupList = (groups as Group[]) ?? [];

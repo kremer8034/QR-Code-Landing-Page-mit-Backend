@@ -3,16 +3,16 @@
 import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
 import * as XLSX from 'xlsx';
-import { getSupabaseAdmin } from '@/lib/supabase';
+import { getDb } from '@/lib/db';
 import { requireSession } from '@/lib/guard';
 import { fetchAll } from '@/lib/paginate';
 import { shortId } from '@/lib/ids';
 
 async function uniquePublicId(): Promise<string> {
-  const supabase = getSupabaseAdmin();
+  const db = getDb();
   for (let i = 0; i < 8; i++) {
     const id = shortId(8);
-    const { data } = await supabase.from('vehicles').select('id').eq('public_id', id).maybeSingle();
+    const { data } = await db.from('vehicles').select('id').eq('public_id', id).maybeSingle();
     if (!data) return id;
   }
   return shortId(12);
@@ -20,11 +20,11 @@ async function uniquePublicId(): Promise<string> {
 
 export async function createVehicle(formData: FormData) {
   await requireSession();
-  const supabase = getSupabaseAdmin();
+  const db = getDb();
   const public_id = await uniquePublicId();
 
   const groupId = String(formData.get('group_id') ?? '');
-  const { data, error } = await supabase
+  const { data, error } = await db
     .from('vehicles')
     .insert({
       public_id,
@@ -46,12 +46,12 @@ export async function createVehicle(formData: FormData) {
 
 export async function updateVehicle(formData: FormData) {
   await requireSession();
-  const supabase = getSupabaseAdmin();
+  const db = getDb();
   const id = String(formData.get('id') ?? '');
   if (!id) redirect('/admin/vehicles');
 
   const groupId = String(formData.get('group_id') ?? '');
-  const { error } = await supabase
+  const { error } = await db
     .from('vehicles')
     .update({
       license_plate: String(formData.get('license_plate') ?? '').trim(),
@@ -72,9 +72,9 @@ export async function updateVehicle(formData: FormData) {
 
 export async function deleteVehicle(formData: FormData) {
   await requireSession();
-  const supabase = getSupabaseAdmin();
+  const db = getDb();
   const id = String(formData.get('id') ?? '');
-  if (id) await supabase.from('vehicles').delete().eq('id', id);
+  if (id) await db.from('vehicles').delete().eq('id', id);
   revalidatePath('/admin/vehicles');
   redirect('/admin/vehicles?deleted=1');
 }
@@ -120,10 +120,10 @@ export async function importVehicles(formData: FormData) {
     redirect('/admin/vehicles/import?error=parse');
   }
 
-  const supabase = getSupabaseAdmin();
+  const db = getDb();
 
   // Map group names -> ids, creating missing groups in one batch.
-  const { data: existingGroups } = await supabase.from('groups').select('id, name');
+  const { data: existingGroups } = await db.from('groups').select('id, name');
   const groupMap = new Map<string, string>(
     (existingGroups as { id: string; name: string }[] ?? []).map((g) => [g.name.toLowerCase(), g.id]),
   );
@@ -134,7 +134,7 @@ export async function importVehicles(formData: FormData) {
     if (g && !groupMap.has(g.toLowerCase())) wantedGroups.set(g.toLowerCase(), g);
   }
   if (wantedGroups.size) {
-    const { data: newGroups } = await supabase
+    const { data: newGroups } = await db
       .from('groups')
       .insert([...wantedGroups.values()].map((name) => ({ name })))
       .select('id, name');
@@ -145,7 +145,7 @@ export async function importVehicles(formData: FormData) {
 
   // Generate unique public_ids in memory (one query for existing ids).
   const existingVeh = await fetchAll<{ public_id: string }>((a, b) =>
-    supabase.from('vehicles').select('public_id').order('id').range(a, b),
+    db.from('vehicles').select('public_id').order('id').range(a, b),
   );
   const usedIds = new Set<string>(existingVeh.map((v) => v.public_id));
   const freshId = (): string => {
@@ -180,7 +180,7 @@ export async function importVehicles(formData: FormData) {
   // Insert in chunks to keep each request small.
   for (let i = 0; i < toInsert.length; i += 200) {
     const chunk = toInsert.slice(i, i + 200);
-    const { data, error } = await supabase.from('vehicles').insert(chunk).select('id');
+    const { data, error } = await db.from('vehicles').insert(chunk).select('id');
     if (error) skipped += chunk.length;
     else created += (data as unknown[])?.length ?? chunk.length;
   }

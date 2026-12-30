@@ -1,4 +1,6 @@
-import { getSupabaseAdmin } from '@/lib/supabase';
+import { getDb } from '@/lib/db';
+import { loadFile } from '@/lib/files';
+import { logoPath } from '@/lib/file-url';
 import { getSettings, resolveBaseUrl } from '@/lib/settings';
 import { buildLabelPdf } from '@/lib/labels';
 import { publicOrigin } from '@/lib/origin';
@@ -9,11 +11,10 @@ import type { Vehicle } from '@/lib/types';
 export const dynamic = 'force-dynamic';
 
 async function loadLogo(logoUrl: string | null): Promise<Uint8Array | null> {
-  if (!logoUrl) return null;
+  const path = logoPath(logoUrl);
+  if (!path) return null;
   try {
-    const res = await fetch(logoUrl);
-    if (!res.ok) return null;
-    return new Uint8Array(await res.arrayBuffer());
+    return (await loadFile('branding', path))?.bytes ?? null;
   } catch {
     return null;
   }
@@ -21,11 +22,11 @@ async function loadLogo(logoUrl: string | null): Promise<Uint8Array | null> {
 
 async function generate(rawIds: unknown[]) {
   const ids = [...new Set(rawIds.map(String).map((s) => s.trim()).filter(isUuid))];
-  const supabase = getSupabaseAdmin();
+  const db = getDb();
   const map = new Map<string, Vehicle>();
-  // In chunks: the ids travel in the request URL, which has a length limit.
+  // In chunks, to keep each query small.
   for (let i = 0; i < ids.length; i += 100) {
-    const { data } = await supabase.from('vehicles').select('*').in('id', ids.slice(i, i + 100));
+    const { data } = await db.from('vehicles').select('*').in('id', ids.slice(i, i + 100));
     for (const v of (data as Vehicle[]) ?? []) map.set(v.id, v);
   }
   // Preserve the requested order.

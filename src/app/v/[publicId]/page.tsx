@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { getActiveVehicle, resolveVehicleLinks } from '@/lib/queries';
 import { getSettings, themeStyle } from '@/lib/settings';
-import { getSupabaseAdmin } from '@/lib/supabase';
+import { getDb } from '@/lib/db';
 import { LandingClient } from './LandingClient';
 import { ContentList } from './ContentList';
 import type { Group } from '@/lib/types';
@@ -41,7 +41,7 @@ export default async function VehicleLanding({
 
   let group: Group | null = null;
   if (vehicle.group_id) {
-    const { data } = await getSupabaseAdmin().from('groups').select('*').eq('id', vehicle.group_id).maybeSingle();
+    const { data } = await getDb().from('groups').select('*').eq('id', vehicle.group_id).maybeSingle();
     group = (data as Group) ?? null;
   }
 

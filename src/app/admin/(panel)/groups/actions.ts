@@ -2,26 +2,26 @@
 
 import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
-import { getSupabaseAdmin } from '@/lib/supabase';
+import { getDb } from '@/lib/db';
 import { requireSession } from '@/lib/guard';
 import { hexColor, isUuid } from '@/lib/validate';
 
 /** Build the ordered list of content elements shown for a group (global + group). */
 async function groupOrderedLinkIds(groupId: string): Promise<string[]> {
   if (!isUuid(groupId)) return [];
-  const supabase = getSupabaseAdmin();
-  const { data: placements } = await supabase
+  const db = getDb();
+  const { data: placements } = await db
     .from('link_placements')
     .select('link_id')
     .eq('enabled', true)
-    .or(`scope.eq.global,group_id.eq.${groupId}`);
+    .anyOf({ scope: 'global', group_id: groupId });
   const linkIds = Array.from(new Set(((placements as { link_id: string }[]) ?? []).map((p) => p.link_id)));
   if (linkIds.length === 0) return [];
 
-  const { data: links } = await supabase.from('links').select('id, label, sort_order').in('id', linkIds);
+  const { data: links } = await db.from('links').select('id, label, sort_order').in('id', linkIds);
   const arr = (links as { id: string; label: string; sort_order: number }[]) ?? [];
 
-  const { data: existing } = await supabase
+  const { data: existing } = await db
     .from('group_link_order')
     .select('link_id, position')
     .eq('group_id', groupId);
@@ -42,7 +42,7 @@ async function groupOrderedLinkIds(groupId: string): Promise<string[]> {
 /** Move a content element up/down within a single group's display order. */
 export async function moveGroupLink(formData: FormData) {
   await requireSession();
-  const supabase = getSupabaseAdmin();
+  const db = getDb();
   const groupId = String(formData.get('group_id') ?? '');
   const linkId = String(formData.get('link_id') ?? '');
   const dir = String(formData.get('dir') ?? '');
@@ -57,7 +57,7 @@ export async function moveGroupLink(formData: FormData) {
 
   // Persist sequential positions for the whole current list of the group.
   const rows = ordered.map((id, i) => ({ group_id: groupId, link_id: id, position: i + 1 }));
-  await supabase.from('group_link_order').upsert(rows, { onConflict: 'group_id,link_id' });
+  await db.from('group_link_order').upsert(rows);
 
   revalidatePath(`/admin/groups/${groupId}/order`);
   redirect(`/admin/groups/${groupId}/order`);
@@ -67,7 +67,7 @@ export async function createGroup(formData: FormData) {
   await requireSession();
   const name = String(formData.get('name') ?? '').trim();
   if (!name) redirect('/admin/groups?error=name');
-  await getSupabaseAdmin().from('groups').insert({
+  await getDb().from('groups').insert({
     name,
     description: String(formData.get('description') ?? '').trim(),
     color: hexColor(formData.get('color'), '#888888'),
@@ -81,7 +81,7 @@ export async function updateGroup(formData: FormData) {
   const id = String(formData.get('id') ?? '');
   if (!isUuid(id)) redirect('/admin/groups');
   if (!String(formData.get('name') ?? '').trim()) redirect('/admin/groups?error=name');
-  await getSupabaseAdmin().from('groups').update({
+  await getDb().from('groups').update({
     name: String(formData.get('name') ?? '').trim(),
     description: String(formData.get('description') ?? '').trim(),
     color: hexColor(formData.get('color'), '#888888'),
@@ -93,7 +93,7 @@ export async function updateGroup(formData: FormData) {
 export async function deleteGroup(formData: FormData) {
   await requireSession();
   const id = String(formData.get('id') ?? '');
-  if (id) await getSupabaseAdmin().from('groups').delete().eq('id', id);
+  if (id) await getDb().from('groups').delete().eq('id', id);
   revalidatePath('/admin/groups');
   redirect('/admin/groups?deleted=1');
 }

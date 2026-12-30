@@ -1,4 +1,4 @@
-import { getSupabaseAdmin } from './supabase';
+import { getDb } from './db';
 import { configuredOrigin } from './origin';
 import type { Settings } from './types';
 
@@ -30,8 +30,8 @@ export const DEFAULT_SETTINGS: Settings = {
 
 export async function getSettings(): Promise<Settings> {
   try {
-    const supabase = getSupabaseAdmin();
-    const { data } = await supabase.from('settings').select('*').eq('id', 1).maybeSingle();
+    const db = getDb();
+    const { data } = await db.from('settings').select('*').eq('id', 1).maybeSingle();
     if (!data) return DEFAULT_SETTINGS;
     return { ...DEFAULT_SETTINGS, ...(data as Settings) };
   } catch {

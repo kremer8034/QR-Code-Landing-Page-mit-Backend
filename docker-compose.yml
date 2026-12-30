@@ -4,11 +4,33 @@ services:
     ports:
       - "3000:3000"
     environment:
-      # Supabase project (database + storage)
-      SUPABASE_URL: ${SUPABASE_URL}
-      SUPABASE_SERVICE_ROLE_KEY: ${SUPABASE_SERVICE_ROLE_KEY}
+      DB_HOST: db
+      DB_NAME: fuhrpark
+      DB_USER: fuhrpark
+      DB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD in .env setzen}
       # Secret used to sign backoffice session cookies (generate a long random string)
-      SESSION_SECRET: ${SESSION_SECRET}
+      SESSION_SECRET: ${SESSION_SECRET:?SESSION_SECRET in .env setzen}
       # Public address of the app (QR links, password mails, SSO)
       APP_BASE_URL: ${APP_BASE_URL:-}
+    depends_on:
+      db:
+        condition: service_healthy
     restart: unless-stopped
+
+  db:
+    image: mariadb:11.8
+    environment:
+      MARIADB_DATABASE: fuhrpark
+      MARIADB_USER: fuhrpark
+      MARIADB_PASSWORD: ${DB_PASSWORD}
+      MARIADB_RANDOM_ROOT_PASSWORD: "1"
+    volumes:
+      - db:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      retries: 20
+    restart: unless-stopped
+
+volumes:
+  db:

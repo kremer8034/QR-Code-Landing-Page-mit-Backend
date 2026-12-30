@@ -1,5 +1,6 @@
 import Link from 'next/link';
-import { getSupabaseAdmin, supabasePublicUrl } from '@/lib/supabase';
+import { getDb } from '@/lib/db';
+import { fileUrl } from '@/lib/file-url';
 import { getSettings } from '@/lib/settings';
 import { requireSession } from '@/lib/guard';
 import { Alert, Button, Card, CardBody, Field, Input, PageHeader, Select } from '@/components/ui';
@@ -16,6 +17,7 @@ const TABS: { key: string; label: string; adminOnly?: boolean }[] = [
   { key: 'sso', label: 'BRK.id / SSO', adminOnly: true },
   { key: 'users', label: 'Benutzer', adminOnly: true },
   { key: 'icons', label: 'Symbole' },
+  { key: 'backup', label: 'Sicherung', adminOnly: true },
 ];
 
 const ERRORS: Record<string, string> = {
@@ -38,13 +40,13 @@ export default async function SettingsPage({
   // Non-admins may only see non-admin tabs.
   const tab = visibleTabs.some((t) => t.key === requestedTab) ? requestedTab : 'branding';
   const settings = await getSettings();
-  const supabase = getSupabaseAdmin();
+  const db = getDb();
 
   // Only admins see the user list; editors never receive it.
   const userList = isAdmin
-    ? (((await supabase.from('admin_users').select('*').order('created_at')).data as AdminUser[]) ?? [])
+    ? (((await db.from('admin_users').select('*').order('created_at')).data as AdminUser[]) ?? [])
     : [];
-  const { data: icons } = await supabase.from('icons').select('*').order('created_at', { ascending: false });
+  const { data: icons } = await db.from('icons').select('*').order('created_at', { ascending: false });
   const iconList = (icons as IconItem[]) ?? [];
 
   return (
@@ -305,7 +307,7 @@ export default async function SettingsPage({
                   {iconList.map((i) => (
                     <div key={i.id} className="text-center">
                       {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={supabasePublicUrl('icons', i.storage_path)} alt={i.name} className="h-12 w-12 mx-auto object-contain ring-1 ring-gray-200 rounded-lg p-1" />
+                      <img src={fileUrl('icons', i.storage_path)} alt={i.name} className="h-12 w-12 mx-auto object-contain ring-1 ring-gray-200 rounded-lg p-1" />
                       <div className="text-xs text-gray-500 truncate mt-1">{i.name}</div>
                       <form action={deleteIcon}>
                         <input type="hidden" name="id" value={i.id} />
@@ -318,6 +320,22 @@ export default async function SettingsPage({
             </CardBody>
           </Card>
         </div>
+      ) : null}
+
+      {tab === 'backup' ? (
+        <Card className="max-w-2xl">
+          <CardBody className="p-6">
+            <h2 className="font-bold text-gray-900 mb-1">Sicherung herunterladen</h2>
+            <p className="text-sm text-gray-500 mb-4">
+              Eine Datei mit allen Fahrzeugen, Inhalten, Dokumenten, Einstellungen, Benutzern und der Statistik. In einer
+              leeren Installation lässt sie sich bei der Ersteinrichtung wieder einspielen. Bewahren Sie sie sicher auf:
+              Sie enthält auch Zugangsdaten wie das E-Mail-Passwort.
+            </p>
+            <a href="/api/backup" download className="inline-flex rounded-xl bg-gray-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-gray-700">
+              Sicherung herunterladen
+            </a>
+          </CardBody>
+        </Card>
       ) : null}
     </div>
   );

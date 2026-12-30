@@ -1,5 +1,6 @@
 import { fetchAll } from '@/lib/paginate';
-import { getSupabaseAdmin, supabasePublicUrl } from '@/lib/supabase';
+import { getDb } from '@/lib/db';
+import { fileUrl } from '@/lib/file-url';
 import { Alert, Card, CardBody, PageHeader } from '@/components/ui';
 import { ChevronUp, ChevronDown } from 'lucide-react';
 import { Icon } from '@/components/Icon';
@@ -17,16 +18,16 @@ export default async function LinksPage({
   searchParams: Promise<{ saved?: string; deleted?: string; error?: string }>;
 }) {
   const sp = await searchParams;
-  const supabase = getSupabaseAdmin();
+  const db = getDb();
 
   const [{ data: links }, { data: groups }, placements, { data: icons }, vehicles] =
     await Promise.all([
-      supabase.from('links').select('*').order('sort_order').order('created_at'),
-      supabase.from('groups').select('*').order('name'),
-      fetchAll<LinkPlacement>((a, b) => supabase.from('link_placements').select('*').order('id').range(a, b)),
-      supabase.from('icons').select('*').order('created_at', { ascending: false }),
+      db.from('links').select('*').order('sort_order').order('created_at'),
+      db.from('groups').select('*').order('name'),
+      fetchAll<LinkPlacement>((a, b) => db.from('link_placements').select('*').order('id').range(a, b)),
+      db.from('icons').select('*').order('created_at', { ascending: false }),
       fetchAll<Pick<Vehicle, 'id' | 'license_plate' | 'name' | 'group_id'>>((a, b) =>
-        supabase.from('vehicles').select('id, license_plate, name, group_id').order('license_plate').order('id').range(a, b)),
+        db.from('vehicles').select('id, license_plate, name, group_id').order('license_plate').order('id').range(a, b)),
     ]);
 
   const linkList = (links as LinkItem[]) ?? [];
@@ -35,7 +36,7 @@ export default async function LinksPage({
   const allPlacements = placements;
   const customIcons = ((icons as IconItem[]) ?? []).map((i) => ({
     value: i.storage_path,
-    url: supabasePublicUrl('icons', i.storage_path),
+    url: fileUrl('icons', i.storage_path),
     name: i.name,
   }));
 

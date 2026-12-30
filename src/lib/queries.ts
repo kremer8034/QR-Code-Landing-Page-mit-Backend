@@ -1,9 +1,9 @@
-import { getSupabaseAdmin } from './supabase';
+import { getDb } from './db';
 import type { LinkItem, LinkPlacement, ResolvedLink, Vehicle } from './types';
 
 export async function getVehicleByPublicId(publicId: string): Promise<Vehicle | null> {
-  const supabase = getSupabaseAdmin();
-  const { data } = await supabase
+  const db = getDb();
+  const { data } = await db
     .from('vehicles')
     .select('*')
     .eq('public_id', publicId)
@@ -23,23 +23,22 @@ export async function getActiveVehicle(publicId: string): Promise<Vehicle | null
  * placements. De-duplicated by link, ordered by scope then position.
  */
 export async function resolveVehicleLinks(vehicle: Vehicle): Promise<ResolvedLink[]> {
-  const supabase = getSupabaseAdmin();
+  const db = getDb();
 
-  const orParts = ['scope.eq.global'];
-  if (vehicle.group_id) orParts.push(`group_id.eq.${vehicle.group_id}`);
-  orParts.push(`vehicle_id.eq.${vehicle.id}`);
+  const target: Record<string, string> = { scope: 'global', vehicle_id: vehicle.id };
+  if (vehicle.group_id) target.group_id = vehicle.group_id;
 
-  const { data: placements } = await supabase
+  const { data: placements } = await db
     .from('link_placements')
     .select('*')
     .eq('enabled', true)
-    .or(orParts.join(','));
+    .anyOf(target);
 
   const list = (placements as LinkPlacement[]) ?? [];
   if (list.length === 0) return [];
 
   const linkIds = Array.from(new Set(list.map((p) => p.link_id)));
-  const { data: links } = await supabase.from('links').select('*').in('id', linkIds);
+  const { data: links } = await db.from('links').select('*').in('id', linkIds);
   const linkMap = new Map((links as LinkItem[] ?? []).map((l) => [l.id, l]));
 
   const scopeRank: Record<string, number> = { global: 0, group: 1, vehicle: 2 };
@@ -64,7 +63,7 @@ export async function resolveVehicleLinks(vehicle: Vehicle): Promise<ResolvedLin
   // sort_order (used for vehicles without a group and as a default).
   const groupPos = new Map<string, number>();
   if (vehicle.group_id) {
-    const { data: order } = await supabase
+    const { data: order } = await db
       .from('group_link_order')
       .select('link_id, position')
       .eq('group_id', vehicle.group_id);
@@ -89,8 +88,8 @@ export async function resolveVehicleLinks(vehicle: Vehicle): Promise<ResolvedLin
 
 export async function recordScan(vehicleId: string, meta: { ua?: string; referrer?: string; ipHash?: string }) {
   try {
-    const supabase = getSupabaseAdmin();
-    await supabase.from('scans').insert({
+    const db = getDb();
+    await db.from('scans').insert({
       vehicle_id: vehicleId,
       user_agent: meta.ua ?? null,
       referrer: meta.referrer ?? null,
