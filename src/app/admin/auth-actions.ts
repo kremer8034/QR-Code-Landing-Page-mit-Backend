@@ -1,9 +1,11 @@
 'use server';
 
 import { redirect } from 'next/navigation';
-import { authenticate, countAdminUsers, createSession, destroySession, hashPassword } from '@/lib/auth';
+import { authenticate, countAdminUsers, createSession, destroySession, hashPassword, sessionUserId, validateSession } from '@/lib/auth';
 import { allow, clientIp, resetLimit } from '@/lib/ratelimit';
 import { getSupabaseAdmin } from '@/lib/supabase';
+import { isDemo } from '@/lib/demo/mode';
+import { createArea, removeArea } from '@/lib/demo/store';
 
 export async function loginAction(formData: FormData) {
   const email = String(formData.get('email') ?? '');
@@ -55,7 +57,16 @@ export async function setupAction(formData: FormData) {
   redirect('/admin');
 }
 
+/** Swaps the visitor's demo area for a fresh one. */
+export async function restartDemoAction() {
+  if (!isDemo() || !(await validateSession())) redirect('/admin');
+  removeArea((await sessionUserId())?.slice(0, 8) ?? '');
+  await createSession(createArea());
+  redirect('/admin');
+}
+
 export async function logoutAction() {
+  if (isDemo()) removeArea((await sessionUserId())?.slice(0, 8) ?? '');
   await destroySession();
   redirect('/admin/login');
 }

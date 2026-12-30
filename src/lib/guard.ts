@@ -1,6 +1,7 @@
 import { redirect } from 'next/navigation';
 import { validateSession, countAdminUsers } from './auth';
 import { isSupabaseConfigured } from './supabase';
+import { isDemo } from './demo/mode';
 import type { SessionUser } from './types';
 
 /**
@@ -14,6 +15,7 @@ export async function requireSession(): Promise<SessionUser> {
   }
   const session = await validateSession();
   if (!session) {
+    if (isDemo()) redirect('/admin/login');
     let users = 0;
     try {
       users = await countAdminUsers();

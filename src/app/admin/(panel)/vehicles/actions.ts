@@ -7,6 +7,7 @@ import { getSupabaseAdmin } from '@/lib/supabase';
 import { requireSession } from '@/lib/guard';
 import { fetchAll } from '@/lib/paginate';
 import { shortId } from '@/lib/ids';
+import { isDemo } from '@/lib/demo/mode';
 
 async function uniquePublicId(): Promise<string> {
   const supabase = getSupabaseAdmin();
@@ -104,6 +105,7 @@ export async function importVehicles(formData: FormData) {
   await requireSession();
   const file = formData.get('file');
   if (!(file instanceof File) || file.size === 0) redirect('/admin/vehicles/import?error=nofile');
+  if (isDemo() && file.size > 200_000) redirect('/admin/vehicles/import?error=demo');
 
   const buf = Buffer.from(await (file as File).arrayBuffer());
   let rows: Record<string, any>[] = [];

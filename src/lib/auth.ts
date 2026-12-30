@@ -78,6 +78,11 @@ async function readToken(): Promise<{ id: string; pw: string } | null> {
   }
 }
 
+/** User id from the signed cookie, not yet checked against the database. */
+export async function sessionUserId(): Promise<string | null> {
+  return (await readToken())?.id ?? null;
+}
+
 /**
  * Verify the session cookie AND re-check the user against the database, so that
  * deleted/deactivated accounts lose access immediately and role changes take

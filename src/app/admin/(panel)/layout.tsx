@@ -3,6 +3,7 @@ import { getSettings } from '@/lib/settings';
 import { logoutAction } from '../auth-actions';
 import { AdminNav } from './AdminNav';
 import { Button } from '@/components/ui';
+import { DemoBanner } from '@/components/DemoBanner';
 
 export const dynamic = 'force-dynamic';
 
@@ -38,7 +39,10 @@ export default async function PanelLayout({ children }: { children: React.ReactN
         </div>
       </aside>
 
-      <main className="lg:ml-64 flex-1 p-5 lg:p-8 max-w-6xl">{children}</main>
+      <main className="lg:ml-64 flex-1 p-5 lg:p-8 max-w-6xl">
+        <DemoBanner />
+        {children}
+      </main>
     </div>
   );
 }

@@ -140,6 +140,23 @@ Siehe `.env.example`.
 
 ---
 
+## Öffentliche Demo
+
+Mit `DEMO_MODE=1` läuft die App ohne Supabase als Demo zum Ausprobieren:
+
+- `/demo` legt für jeden Besucher einen eigenen Bereich mit Beispieldaten an
+  (`src/lib/demo/seed.ts`) und meldet ihn als Bearbeiter an. Nach 24 Stunden wird
+  der Bereich gelöscht.
+- QR-Codes funktionieren auch auf dem Handy: Die Landingpage findet den Bereich
+  über die Fahrzeug-Kennung.
+- Gesperrt sind Datei-Uploads, eine eigene Basis-URL sowie Benutzer, SSO und E-Mail.
+- `src/lib/demo/store.ts` ersetzt dabei den Supabase-Client. Wer in der App eine
+  neue Abfrageart benutzt, muss sie dort ergänzen.
+
+**Nie in der echten Installation einschalten.**
+
+---
+
 ## Deployment bei Hostinger
 
 Die App läuft als Node.js-Website unter <https://qr.alexkremer.click>. Hostinger

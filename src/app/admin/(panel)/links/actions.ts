@@ -6,6 +6,7 @@ import { getSupabaseAdmin } from '@/lib/supabase';
 import { requireSession } from '@/lib/guard';
 import { checkUpload, hasFile, RASTER } from '@/lib/upload';
 import { CONTENT_TYPES, defaultIconFor } from '@/lib/content';
+import { isDemo } from '@/lib/demo/mode';
 import { isUuid, sanitizeWebUrl } from '@/lib/validate';
 import type { ContentType } from '@/lib/types';
 
@@ -13,6 +14,7 @@ const FILE_TYPES: ContentType[] = ['pdf', 'image'];
 
 /** Stores the submitted file. Leaves the action with an error message if that fails. */
 async function uploadContentFile(entry: FormDataEntryValue | null, type: ContentType): Promise<{ path: string; mime: string } | null> {
+  if (isDemo() && hasFile(entry)) redirect('/admin/links?error=demo');
   if (!hasFile(entry)) return null;
   const file = await checkUpload(entry, type === 'pdf' ? ['pdf'] : RASTER);
   if (!file) redirect('/admin/links?error=file');

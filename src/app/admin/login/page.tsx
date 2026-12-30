@@ -3,6 +3,8 @@ import { validateSession, countAdminUsers } from '@/lib/auth';
 import { getSettings } from '@/lib/settings';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { loginAction } from '../auth-actions';
+import { isDemo } from '@/lib/demo/mode';
+import { DemoStart } from '@/components/DemoBanner';
 import { Alert, Button, Card, CardBody, Field, Input } from '@/components/ui';
 
 export const dynamic = 'force-dynamic';
@@ -33,6 +35,8 @@ export default async function LoginPage({
 
   const session = await validateSession();
   if (session) redirect('/admin');
+
+  if (isDemo()) return <DemoStart />;
 
   const users = await countAdminUsers().catch(() => -1);
   if (users === 0) redirect('/admin/setup');

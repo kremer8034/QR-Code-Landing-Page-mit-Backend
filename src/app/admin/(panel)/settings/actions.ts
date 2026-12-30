@@ -6,6 +6,7 @@ import { getSupabaseAdmin, supabasePublicUrl } from '@/lib/supabase';
 import { requireSession, requireAdmin } from '@/lib/guard';
 import { hashPassword } from '@/lib/auth';
 import { checkUpload, hasFile, RASTER } from '@/lib/upload';
+import { isDemo } from '@/lib/demo/mode';
 import { hexColor, isUuid, sanitizeWebUrl } from '@/lib/validate';
 
 async function saveSettings(patch: Record<string, unknown>, tab: string) {
@@ -20,6 +21,7 @@ export async function updateBranding(formData: FormData) {
 
   const rawBase = String(formData.get('qr_base_url') ?? '').trim();
   const baseUrl = sanitizeWebUrl(rawBase)?.replace(/\/+$/, '') ?? null;
+  if (isDemo() && (rawBase || hasFile(formData.get('logo')))) redirect('/admin/settings?error=demo');
   if (rawBase && !baseUrl) redirect('/admin/settings?error=baseurl');
 
   const patch: Record<string, unknown> = {
@@ -148,6 +150,7 @@ export async function deleteUser(formData: FormData) {
 
 export async function uploadIcon(formData: FormData) {
   await requireSession();
+  if (isDemo()) redirect('/admin/settings?error=demo&tab=icons');
   const supabase = getSupabaseAdmin();
   const file = formData.get('icon_file');
   const checked = await checkUpload(file, [...RASTER, 'svg']);

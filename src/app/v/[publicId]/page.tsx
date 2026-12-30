@@ -5,6 +5,7 @@ import { getSettings, themeStyle } from '@/lib/settings';
 import { getSupabaseAdmin } from '@/lib/supabase';
 import { LandingClient } from './LandingClient';
 import { ContentList } from './ContentList';
+import { demoImprint, isDemo } from '@/lib/demo/mode';
 import type { Group } from '@/lib/types';
 
 export const dynamic = 'force-dynamic';
@@ -85,6 +86,11 @@ export default async function VehicleLanding({
 
         <footer className="mt-10 text-center text-xs text-gray-400">
           {settings.app_name}
+          {isDemo() ? (
+            <p className="mt-1">
+              Demo mit erfundenen Daten{demoImprint() ? <> · <a href={demoImprint()!} className="underline">Impressum</a></> : null}
+            </p>
+          ) : null}
         </footer>
       </div>
     </main>

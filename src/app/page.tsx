@@ -1,9 +1,12 @@
 import Link from 'next/link';
+import { DemoStart } from '@/components/DemoBanner';
+import { isDemo } from '@/lib/demo/mode';
 import { getSettings } from '@/lib/settings';
 
 export const dynamic = 'force-dynamic';
 
 export default async function HomePage() {
+  if (isDemo()) return <DemoStart />;
   const settings = await getSettings();
   return (
     <main className="min-h-screen flex flex-col items-center justify-center gap-6 p-8 text-center bg-gray-50">

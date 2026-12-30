@@ -66,6 +66,7 @@ export default async function LinksPage({
       {sp.error === 'url' ? <div className="mb-4"><Alert kind="error">Bitte eine gültige Web-Adresse angeben (http:// oder https://).</Alert></div> : null}
 
       {sp.error === 'file' ? <div className="mb-4"><Alert kind="error">Bitte eine passende Datei auswählen: PDF beim Typ „PDF-Dokument“, sonst PNG, JPG, GIF oder WebP.</Alert></div> : null}
+      {sp.error === 'demo' ? <div className="mb-4"><Alert kind="error">In der Demo können keine Dateien hochgeladen werden. Alle anderen Inhaltstypen kannst du ausprobieren.</Alert></div> : null}
       {sp.error === 'upload' ? <div className="mb-4"><Alert kind="error">Die Datei konnte nicht gespeichert werden. Bitte erneut versuchen.</Alert></div> : null}
 
       <div className="grid lg:grid-cols-3 gap-6">

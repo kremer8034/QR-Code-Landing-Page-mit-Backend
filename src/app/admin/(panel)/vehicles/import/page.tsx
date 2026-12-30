@@ -16,7 +16,9 @@ export default async function ImportPage({
       {error ? (
         <div className="mb-4">
           <Alert kind="error">
-            {error === 'nofile' ? 'Bitte eine Datei auswählen.' : 'Die Datei konnte nicht gelesen werden.'}
+            {error === 'nofile' ? 'Bitte eine Datei auswählen.'
+              : error === 'demo' ? 'In der Demo darf die Datei höchstens 200 KB groß sein.'
+              : 'Die Datei konnte nicht gelesen werden.'}
           </Alert>
         </div>
       ) : null}

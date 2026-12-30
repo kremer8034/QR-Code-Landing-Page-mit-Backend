@@ -19,6 +19,7 @@ const TABS: { key: string; label: string; adminOnly?: boolean }[] = [
 ];
 
 const ERRORS: Record<string, string> = {
+  demo: 'Eigene Dateien und eine eigene Basis-URL sind in der Demo gesperrt. Name, Farben und Texte kannst du ändern.',
   save: 'Konnte nicht gespeichert werden. Bitte erneut versuchen.',
   baseurl: 'Bitte eine gültige Basis-URL angeben (https://…).',
   file: 'Das Logo wurde nicht übernommen. Erlaubt sind PNG, JPG, GIF, WebP und SVG.',

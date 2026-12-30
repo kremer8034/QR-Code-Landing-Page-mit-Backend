@@ -1,32 +1,7 @@
 import { getSupabaseAdmin } from './supabase';
 import { configuredOrigin } from './origin';
+import { DEFAULT_SETTINGS } from './settings-defaults';
 import type { Settings } from './types';
-
-export const DEFAULT_SETTINGS: Settings = {
-  id: 1,
-  app_name: 'Fuhrpark QR',
-  primary_color: '#e2001a',
-  accent_color: '#222222',
-  logo_url: null,
-  qr_base_url: null,
-  label_headline: 'Fahrzeug-Service',
-  label_subtext: 'Hier scannen',
-  oidc_enabled: false,
-  oidc_issuer: null,
-  oidc_client_id: null,
-  oidc_client_secret: null,
-  oidc_scopes: 'openid email profile',
-  oidc_button_label: 'Anmelden mit BRK.id',
-  oidc_auto_create: false,
-  oidc_allowed_domains: null,
-  smtp_host: null,
-  smtp_port: 587,
-  smtp_secure: false,
-  smtp_user: null,
-  smtp_password: null,
-  smtp_from: null,
-  updated_at: new Date(0).toISOString(),
-};
 
 export async function getSettings(): Promise<Settings> {
   try {

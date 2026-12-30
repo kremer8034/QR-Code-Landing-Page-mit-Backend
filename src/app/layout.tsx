@@ -1,9 +1,11 @@
 import type { Metadata, Viewport } from 'next';
+import { isDemo } from '@/lib/demo/mode';
 import './globals.css';
 
 export const metadata: Metadata = {
   title: 'Fuhrpark QR',
   description: 'QR-Code Verwaltung und Landingpages für den Fuhrpark',
+  ...(isDemo() ? { robots: { index: false, follow: false } } : {}),
 };
 
 export const viewport: Viewport = {
