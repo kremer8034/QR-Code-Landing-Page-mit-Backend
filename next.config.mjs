@@ -4,6 +4,8 @@ const nextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
   experimental: {
+    // Hostinger's build sandbox blocks the loopback connections used by default.
+    turbopackPluginRuntimeStrategy: 'workerThreads',
     serverActions: {
       bodySizeLimit: '25mb',
     },
