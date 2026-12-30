@@ -11,6 +11,12 @@ export async function getVehicleByPublicId(publicId: string): Promise<Vehicle | 
   return (data as Vehicle) ?? null;
 }
 
+/** For public pages: deactivated vehicles are treated as unknown. */
+export async function getActiveVehicle(publicId: string): Promise<Vehicle | null> {
+  const vehicle = await getVehicleByPublicId(publicId);
+  return vehicle?.active ? vehicle : null;
+}
+
 /**
  * Resolve every link that should appear on a vehicle's landing page:
  * global placements + placements for the vehicle's group + vehicle-specific

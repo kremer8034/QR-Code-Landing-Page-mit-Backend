@@ -26,6 +26,8 @@ export async function sendMail(mail: MailInput, settingsArg?: Settings): Promise
       host: settings.smtp_host!,
       port: settings.smtp_port || 587,
       secure: settings.smtp_secure, // true => port 465; false => STARTTLS (587)
+      // Without TLS the password would cross the network in clear text.
+      requireTLS: !settings.smtp_secure,
       auth: settings.smtp_user
         ? { user: settings.smtp_user, pass: settings.smtp_password ?? '' }
         : undefined,

@@ -4,37 +4,30 @@ import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
 import { getSupabaseAdmin } from '@/lib/supabase';
 import { requireSession } from '@/lib/guard';
-import { shortId } from '@/lib/ids';
-import { defaultIconFor } from '@/lib/content';
+import { checkUpload, hasFile, RASTER } from '@/lib/upload';
+import { CONTENT_TYPES, defaultIconFor } from '@/lib/content';
 import { isUuid, sanitizeWebUrl } from '@/lib/validate';
 import type { ContentType } from '@/lib/types';
 
 const FILE_TYPES: ContentType[] = ['pdf', 'image'];
 
-async function uploadContentFile(
-  file: FormDataEntryValue | null,
-  type: ContentType,
-): Promise<{ path: string; mime: string } | null> {
-  if (!(file instanceof File) || file.size === 0) return null;
-  try {
-    const supabase = getSupabaseAdmin();
-    const fallbackMime = type === 'pdf' ? 'application/pdf' : 'application/octet-stream';
-    const ext = (file.name.split('.').pop() || (type === 'pdf' ? 'pdf' : 'bin')).toLowerCase();
-    const path = `${type}/${shortId(12)}.${ext}`;
-    const bytes = new Uint8Array(await file.arrayBuffer());
-    const { error } = await supabase.storage.from('content').upload(path, bytes, {
-      contentType: file.type || fallbackMime,
-      upsert: true,
-    });
-    if (error) {
-      console.error('content upload failed:', error.message);
-      return null;
-    }
-    return { path, mime: file.type || fallbackMime };
-  } catch (err) {
-    console.error('content upload threw:', err);
-    return null;
+/** Stores the submitted file. Leaves the action with an error message if that fails. */
+async function uploadContentFile(entry: FormDataEntryValue | null, type: ContentType): Promise<{ path: string; mime: string } | null> {
+  if (!hasFile(entry)) return null;
+  const file = await checkUpload(entry, type === 'pdf' ? ['pdf'] : RASTER);
+  if (!file) redirect('/admin/links?error=file');
+  const path = `${type}/${file.name}`;
+  const { error } = await getSupabaseAdmin().storage.from('content').upload(path, file.bytes, { contentType: file.mime });
+  if (error) {
+    console.error('content upload failed:', error.message);
+    redirect('/admin/links?error=upload');
   }
+  return { path, mime: file.mime };
+}
+
+function contentType(formData: FormData): ContentType {
+  const type = String(formData.get('type') ?? 'link');
+  return CONTENT_TYPES.some((t) => t.type === type) ? (type as ContentType) : 'link';
 }
 
 /**
@@ -59,7 +52,7 @@ function payloadForType(type: ContentType, formData: FormData):
 export async function createLink(formData: FormData) {
   await requireSession();
   const supabase = getSupabaseAdmin();
-  const type = (String(formData.get('type') ?? 'link') || 'link') as ContentType;
+  const type = contentType(formData);
 
   // Append new elements at the end of the current order.
   const { data: maxRow } = await supabase
@@ -86,10 +79,9 @@ export async function createLink(formData: FormData) {
 
   if (FILE_TYPES.includes(type)) {
     const uploaded = await uploadContentFile(formData.get('file'), type);
-    if (uploaded) {
-      row.storage_path = uploaded.path;
-      row.mime = uploaded.mime;
-    }
+    if (!uploaded) redirect('/admin/links?error=file');
+    row.storage_path = uploaded.path;
+    row.mime = uploaded.mime;
   }
 
   const { data, error } = await supabase.from('links').insert(row).select('id').single();
@@ -104,8 +96,8 @@ export async function updateLink(formData: FormData) {
   await requireSession();
   const supabase = getSupabaseAdmin();
   const id = String(formData.get('id') ?? '');
-  if (!id) redirect('/admin/links');
-  const type = (String(formData.get('type') ?? 'link') || 'link') as ContentType;
+  if (!isUuid(id)) redirect('/admin/links');
+  const type = contentType(formData);
 
   const payload = payloadForType(type, formData);
   if ('invalid' in payload) redirect('/admin/links?error=url');
@@ -119,27 +111,27 @@ export async function updateLink(formData: FormData) {
     ...payload,
   };
 
+  const { data: old } = await supabase.from('links').select('type, storage_path').eq('id', id).maybeSingle();
+  const oldPath = (old as { storage_path: string | null } | null)?.storage_path ?? null;
+
   if (FILE_TYPES.includes(type)) {
     const uploaded = await uploadContentFile(formData.get('file'), type);
     if (uploaded) {
-      // Remove the previous file if a new one replaces it.
-      const { data: old } = await supabase.from('links').select('storage_path').eq('id', id).maybeSingle();
-      const oldPath = (old as { storage_path: string | null } | null)?.storage_path;
-      if (oldPath && oldPath !== uploaded.path) await supabase.storage.from('content').remove([oldPath]);
       patch.storage_path = uploaded.path;
       patch.mime = uploaded.mime;
+    } else if (!oldPath || old?.type !== type) {
+      redirect('/admin/links?error=file'); // e.g. switched from PDF to image without a new file
     }
-    // else keep the existing file (storage_path/mime untouched).
   } else {
-    // Switched to a non-file type: drop any stored file reference.
-    const { data: old } = await supabase.from('links').select('storage_path').eq('id', id).maybeSingle();
-    const oldPath = (old as { storage_path: string | null } | null)?.storage_path;
-    if (oldPath) await supabase.storage.from('content').remove([oldPath]);
     patch.storage_path = null;
     patch.mime = null;
   }
 
-  await supabase.from('links').update(patch).eq('id', id);
+  const { error } = await supabase.from('links').update(patch).eq('id', id);
+  if (error) redirect('/admin/links?error=create');
+
+  // Remove the replaced file only once the entry no longer points to it.
+  if (oldPath && 'storage_path' in patch) await supabase.storage.from('content').remove([oldPath]);
 
   await applyScopes(id, formData);
   revalidatePath('/admin/links');
@@ -202,15 +194,13 @@ export async function moveLink(formData: FormData) {
   const swapIdx = dir === 'up' ? idx - 1 : idx + 1;
   if (swapIdx < 0 || swapIdx >= list.length) redirect('/admin/links'); // already at the edge
 
-  const a = list[idx];
-  const b = list[swapIdx];
-  // Swap their order values (use distinct values in case of ties).
-  await supabase.from('links').update({ sort_order: b.sort_order }).eq('id', a.id);
-  await supabase.from('links').update({ sort_order: a.sort_order }).eq('id', b.id);
-  if (a.sort_order === b.sort_order) {
-    // Tie-break: nudge one so the order is deterministic next time.
-    await supabase.from('links').update({ sort_order: a.sort_order + (dir === 'up' ? -1 : 1) }).eq('id', a.id);
-  }
+  [list[idx], list[swapIdx]] = [list[swapIdx], list[idx]];
+  // Renumber, so entries that share a value also end up in a definite order.
+  await Promise.all(
+    list.flatMap((l, i) =>
+      l.sort_order === i + 1 ? [] : [supabase.from('links').update({ sort_order: i + 1 }).eq('id', l.id)],
+    ),
+  );
 
   revalidatePath('/admin/links');
   redirect('/admin/links');

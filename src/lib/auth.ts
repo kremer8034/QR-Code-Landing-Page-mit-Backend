@@ -1,5 +1,6 @@
 import { cookies } from 'next/headers';
-import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
+import { createHmac, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
+import { promisify } from 'node:util';
 import { SignJWT, jwtVerify } from 'jose';
 import { getSupabaseAdmin } from './supabase';
 import type { AdminUser, SessionUser } from './types';
@@ -8,25 +9,27 @@ const COOKIE_NAME = 'qrfm_session';
 const SESSION_DAYS = 7;
 
 function sessionSecret(): Uint8Array {
-  const secret =
-    process.env.SESSION_SECRET ||
-    process.env.SUPABASE_SERVICE_ROLE_KEY || // fallback so the app still works if SESSION_SECRET is unset
-    'insecure-dev-secret-change-me';
+  // Fallback so the app still works if SESSION_SECRET is unset. Never fall back
+  // to a constant: the source is public, so anyone could forge a session.
+  const secret = process.env.SESSION_SECRET || process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!secret) throw new Error('SESSION_SECRET ist nicht gesetzt.');
   return new TextEncoder().encode(secret);
 }
 
 // ---------------------------------------------------------------------------
 // Password hashing (scrypt — no native dependencies, Docker-friendly)
 // ---------------------------------------------------------------------------
-export function hashPassword(password: string): { hash: string; salt: string } {
+const scryptAsync = promisify(scrypt) as (password: string, salt: string, length: number) => Promise<Buffer>;
+
+export async function hashPassword(password: string): Promise<{ hash: string; salt: string }> {
   const salt = randomBytes(16).toString('hex');
-  const hash = scryptSync(password, salt, 64).toString('hex');
+  const hash = (await scryptAsync(password, salt, 64)).toString('hex');
   return { hash, salt };
 }
 
-export function verifyPassword(password: string, hash: string, salt: string): boolean {
+export async function verifyPassword(password: string, hash: string, salt: string): Promise<boolean> {
   try {
-    const derived = scryptSync(password, salt, 64);
+    const derived = await scryptAsync(password, salt, 64);
     const stored = Buffer.from(hash, 'hex');
     if (derived.length !== stored.length) return false;
     return timingSafeEqual(derived, stored);
@@ -38,12 +41,13 @@ export function verifyPassword(password: string, hash: string, salt: string): bo
 // ---------------------------------------------------------------------------
 // Session token (httpOnly cookie, signed JWT)
 // ---------------------------------------------------------------------------
-export async function createSession(user: SessionUser): Promise<void> {
-  const token = await new SignJWT({
-    email: user.email,
-    name: user.name,
-    role: user.role,
-  })
+/** Changes with the password, so changing it ends all existing sessions. */
+function passwordStamp(passwordHash: string | null): string {
+  return createHmac('sha256', sessionSecret()).update(passwordHash ?? '').digest('hex').slice(0, 32);
+}
+
+export async function createSession(user: Pick<AdminUser, 'id' | 'password_hash'>): Promise<void> {
+  const token = await new SignJWT({ pw: passwordStamp(user.password_hash) })
     .setProtectedHeader({ alg: 'HS256' })
     .setSubject(user.id)
     .setIssuedAt()
@@ -63,17 +67,12 @@ export async function destroySession(): Promise<void> {
   (await cookies()).delete(COOKIE_NAME);
 }
 
-export async function getSession(): Promise<SessionUser | null> {
+async function readToken(): Promise<{ id: string; pw: string } | null> {
   const token = (await cookies()).get(COOKIE_NAME)?.value;
   if (!token) return null;
   try {
-    const { payload } = await jwtVerify(token, sessionSecret());
-    return {
-      id: String(payload.sub),
-      email: String(payload.email ?? ''),
-      name: String(payload.name ?? ''),
-      role: (payload.role as SessionUser['role']) ?? 'admin',
-    };
+    const { payload } = await jwtVerify(token, sessionSecret(), { algorithms: ['HS256'] });
+    return { id: String(payload.sub), pw: String(payload.pw ?? '') };
   } catch {
     return null;
   }
@@ -85,17 +84,17 @@ export async function getSession(): Promise<SessionUser | null> {
  * effect without re-login. Returns the authoritative session user, or null.
  */
 export async function validateSession(): Promise<SessionUser | null> {
-  const session = await getSession();
+  const session = await readToken();
   if (!session) return null;
   try {
     const supabase = getSupabaseAdmin();
     const { data } = await supabase
       .from('admin_users')
-      .select('id, email, name, role, active')
+      .select('id, email, name, role, active, password_hash')
       .eq('id', session.id)
       .maybeSingle();
-    const u = data as { id: string; email: string; name: string; role: SessionUser['role']; active: boolean } | null;
-    if (!u || !u.active) return null;
+    const u = data as Pick<AdminUser, 'id' | 'email' | 'name' | 'role' | 'active' | 'password_hash'> | null;
+    if (!u || !u.active || passwordStamp(u.password_hash) !== session.pw) return null;
     return { id: u.id, email: u.email, name: u.name, role: u.role };
   } catch {
     return null;
@@ -107,10 +106,12 @@ export async function validateSession(): Promise<SessionUser | null> {
 // ---------------------------------------------------------------------------
 export async function countAdminUsers(): Promise<number> {
   const supabase = getSupabaseAdmin();
-  const { count } = await supabase
+  const { count, error } = await supabase
     .from('admin_users')
     .select('id', { count: 'exact', head: true });
-  return count ?? 0;
+  // Never report 0 on a failed query: 0 opens the public first-time setup.
+  if (error || count === null) throw new Error(`admin_users: ${error?.message ?? 'keine Anzahl'}`);
+  return count;
 }
 
 export async function findUserByEmail(email: string): Promise<AdminUser | null> {
@@ -127,14 +128,14 @@ export async function findUserByEmail(email: string): Promise<AdminUser | null> 
   return (data as AdminUser) ?? null;
 }
 
-export async function authenticate(email: string, password: string): Promise<SessionUser | null> {
-  const user = await findUserByEmail(email.trim());
-  if (!user || !user.active || user.provider !== 'local') return null;
-  if (!user.password_hash || !user.password_salt) return null;
-  if (!verifyPassword(password, user.password_hash, user.password_salt)) return null;
+export async function authenticate(email: string, password: string): Promise<AdminUser | null> {
+  const user = await findUserByEmail(email);
+  const usable = user?.active && user.provider === 'local' && user.password_hash && user.password_salt;
+  // Hash in every case, so the response time does not reveal which accounts exist.
+  const ok = await verifyPassword(password, usable ? user.password_hash! : '00'.repeat(64), usable ? user.password_salt! : 'x');
+  if (!usable || !ok) return null;
 
   const supabase = getSupabaseAdmin();
   await supabase.from('admin_users').update({ last_login: new Date().toISOString() }).eq('id', user.id);
-
-  return { id: user.id, email: user.email, name: user.name, role: user.role };
+  return user;
 }

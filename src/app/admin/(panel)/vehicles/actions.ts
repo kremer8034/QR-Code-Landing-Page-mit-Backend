@@ -5,6 +5,7 @@ import { revalidatePath } from 'next/cache';
 import * as XLSX from 'xlsx';
 import { getSupabaseAdmin } from '@/lib/supabase';
 import { requireSession } from '@/lib/guard';
+import { fetchAll } from '@/lib/paginate';
 import { shortId } from '@/lib/ids';
 
 async function uniquePublicId(): Promise<string> {
@@ -50,7 +51,7 @@ export async function updateVehicle(formData: FormData) {
   if (!id) redirect('/admin/vehicles');
 
   const groupId = String(formData.get('group_id') ?? '');
-  await supabase
+  const { error } = await supabase
     .from('vehicles')
     .update({
       license_plate: String(formData.get('license_plate') ?? '').trim(),
@@ -62,6 +63,7 @@ export async function updateVehicle(formData: FormData) {
       active: formData.get('active') !== null,
     })
     .eq('id', id);
+  if (error) redirect('/admin/vehicles?error=save');
 
   revalidatePath('/admin/vehicles');
   revalidatePath(`/admin/vehicles/${id}`);
@@ -75,6 +77,14 @@ export async function deleteVehicle(formData: FormData) {
   if (id) await supabase.from('vehicles').delete().eq('id', id);
   revalidatePath('/admin/vehicles');
   redirect('/admin/vehicles?deleted=1');
+}
+
+function utf8OrNull(buf: Buffer): string | null {
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(buf);
+  } catch {
+    return null;
+  }
 }
 
 function pick(row: Record<string, any>, keys: string[]): string {
@@ -93,12 +103,17 @@ function pick(row: Record<string, any>, keys: string[]): string {
 export async function importVehicles(formData: FormData) {
   await requireSession();
   const file = formData.get('file');
-  if (!(file instanceof File)) redirect('/admin/vehicles/import?error=nofile');
+  if (!(file instanceof File) || file.size === 0) redirect('/admin/vehicles/import?error=nofile');
 
   const buf = Buffer.from(await (file as File).arrayBuffer());
   let rows: Record<string, any>[] = [];
   try {
-    const wb = XLSX.read(buf, { type: 'buffer' });
+    // Without a byte order mark SheetJS reads CSV as Windows-1252, which garbles
+    // umlauts in UTF-8 files.
+    const isBinary = buf.subarray(0, 2).equals(Buffer.from('PK')) || buf[0] === 0xd0;
+    const text = isBinary ? null : utf8OrNull(buf);
+    // raw: keep plates and VINs as typed instead of turning them into numbers or dates.
+    const wb = text !== null ? XLSX.read(text, { type: 'string', raw: true }) : XLSX.read(buf, { type: 'buffer' });
     const sheet = wb.Sheets[wb.SheetNames[0]];
     rows = XLSX.utils.sheet_to_json(sheet, { defval: '' });
   } catch {
@@ -129,8 +144,10 @@ export async function importVehicles(formData: FormData) {
   }
 
   // Generate unique public_ids in memory (one query for existing ids).
-  const { data: existingVeh } = await supabase.from('vehicles').select('public_id');
-  const usedIds = new Set<string>((existingVeh as { public_id: string }[] ?? []).map((v) => v.public_id));
+  const existingVeh = await fetchAll<{ public_id: string }>((a, b) =>
+    supabase.from('vehicles').select('public_id').order('id').range(a, b),
+  );
+  const usedIds = new Set<string>(existingVeh.map((v) => v.public_id));
   const freshId = (): string => {
     let id = shortId(8);
     while (usedIds.has(id)) id = shortId(8);

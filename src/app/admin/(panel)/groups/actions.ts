@@ -4,7 +4,7 @@ import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
 import { getSupabaseAdmin } from '@/lib/supabase';
 import { requireSession } from '@/lib/guard';
-import { isUuid } from '@/lib/validate';
+import { hexColor, isUuid } from '@/lib/validate';
 
 /** Build the ordered list of content elements shown for a group (global + group). */
 async function groupOrderedLinkIds(groupId: string): Promise<string[]> {
@@ -70,7 +70,7 @@ export async function createGroup(formData: FormData) {
   await getSupabaseAdmin().from('groups').insert({
     name,
     description: String(formData.get('description') ?? '').trim(),
-    color: String(formData.get('color') ?? '#888888'),
+    color: hexColor(formData.get('color'), '#888888'),
   });
   revalidatePath('/admin/groups');
   redirect('/admin/groups?saved=1');
@@ -79,11 +79,12 @@ export async function createGroup(formData: FormData) {
 export async function updateGroup(formData: FormData) {
   await requireSession();
   const id = String(formData.get('id') ?? '');
-  if (!id) redirect('/admin/groups');
+  if (!isUuid(id)) redirect('/admin/groups');
+  if (!String(formData.get('name') ?? '').trim()) redirect('/admin/groups?error=name');
   await getSupabaseAdmin().from('groups').update({
     name: String(formData.get('name') ?? '').trim(),
     description: String(formData.get('description') ?? '').trim(),
-    color: String(formData.get('color') ?? '#888888'),
+    color: hexColor(formData.get('color'), '#888888'),
   }).eq('id', id);
   revalidatePath('/admin/groups');
   redirect('/admin/groups?saved=1');

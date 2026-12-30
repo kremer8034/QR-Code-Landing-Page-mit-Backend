@@ -9,6 +9,6 @@ services:
       SUPABASE_SERVICE_ROLE_KEY: ${SUPABASE_SERVICE_ROLE_KEY}
       # Secret used to sign backoffice session cookies (generate a long random string)
       SESSION_SECRET: ${SESSION_SECRET}
-      # Optional: public base URL used as a fallback for QR links if not set in the backoffice
+      # Public address of the app (QR links, password mails, SSO)
       APP_BASE_URL: ${APP_BASE_URL:-}
     restart: unless-stopped

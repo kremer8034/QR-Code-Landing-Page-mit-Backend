@@ -1,4 +1,4 @@
-import { Issuer, generators, type Client } from 'openid-client';
+import * as client from 'openid-client';
 import { getSettings } from './settings';
 import type { Settings } from './types';
 
@@ -6,19 +6,26 @@ export function oidcRedirectUri(origin: string): string {
   return `${origin.replace(/\/+$/, '')}/admin/oidc/callback`;
 }
 
-export async function getOidcClient(origin: string): Promise<{ client: Client; settings: Settings } | null> {
+export async function getOidcConfig(): Promise<{ config: client.Configuration; settings: Settings } | null> {
   const settings = await getSettings();
   if (!settings.oidc_enabled || !settings.oidc_issuer || !settings.oidc_client_id) return null;
 
-  const issuer = await Issuer.discover(settings.oidc_issuer);
-  const client = new issuer.Client({
-    client_id: settings.oidc_client_id,
-    client_secret: settings.oidc_client_secret ?? undefined,
-    redirect_uris: [oidcRedirectUri(origin)],
-    response_types: ['code'],
-    token_endpoint_auth_method: settings.oidc_client_secret ? 'client_secret_basic' : 'none',
-  });
-  return { client, settings };
+  const secret = settings.oidc_client_secret;
+  const config = await client.discovery(
+    new URL(settings.oidc_issuer),
+    settings.oidc_client_id,
+    undefined,
+    secret ? client.ClientSecretBasic(secret) : client.None(),
+  );
+  return { config, settings };
 }
 
-export { generators };
+/** Is the address in one of the comma-separated domains? An empty list allows none. */
+export function emailDomainAllowed(email: string, domains: string | null): boolean {
+  const domain = email.split('@')[1] ?? '';
+  return (domains ?? '')
+    .split(',')
+    .map((d) => d.trim().toLowerCase().replace(/^@/, ''))
+    .filter(Boolean)
+    .includes(domain);
+}

@@ -1,6 +1,7 @@
 import { getVehicleByPublicId } from '@/lib/queries';
 import { getSettings, resolveBaseUrl } from '@/lib/settings';
 import { qrPng, qrSvg, vehicleUrl } from '@/lib/qr';
+import { publicOrigin } from '@/lib/origin';
 import { requireSession } from '@/lib/guard';
 
 export const dynamic = 'force-dynamic';
@@ -15,8 +16,7 @@ export async function GET(
   if (!vehicle) return new Response('not found', { status: 404 });
 
   const settings = await getSettings();
-  const origin = new URL(request.url).origin;
-  const baseUrl = resolveBaseUrl(settings, origin);
+  const baseUrl = resolveBaseUrl(settings, await publicOrigin());
   const target = vehicleUrl(baseUrl, publicId);
 
   const { searchParams } = new URL(request.url);

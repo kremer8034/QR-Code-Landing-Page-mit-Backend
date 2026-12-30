@@ -59,10 +59,11 @@ Jedes Inhalts-Element hat einen Typ, der Eingabe und Darstellung steuert:
 
 ## Technik
 
-- **Next.js 15** (App Router) + **TypeScript** + **Tailwind CSS**
+- **Next.js 16** (App Router, React 19) + **TypeScript 7** + **Tailwind CSS 4**, Node.js ab 22
 - **Supabase** (PostgreSQL + Storage)
 - **nodemailer** (E-Mail-Versand), **pdf-lib** (Etiketten), **qrcode**,
-  **openid-client** (BRK.id), **xlsx** (Import)
+  **openid-client** (BRK.id), **xlsx** (Import; liegt als `vendor/xlsx-0.20.3.tgz` bei,
+  weil SheetJS die abgesicherten Fassungen nicht mehr bei npm veröffentlicht)
 - Deploybar auf **Vercel** und als **Docker**-Container (self-hosted, `output: standalone`)
 
 ### Rollen
@@ -78,6 +79,8 @@ Jedes Inhalts-Element hat einen Typ, der Eingabe und Darstellung steuert:
   über den Supabase-Service-Role-Key. Auf allen Tabellen ist **Row Level
   Security** aktiv (ohne Policies) – mit dem öffentlichen Anon-Key ist kein
   Zugriff möglich.
+- **Anmeldeversuche** sind begrenzt (10 je Konto, 20 je IP-Adresse in 15 Minuten).
+- Eine **Passwortänderung** beendet alle bestehenden Sitzungen des Kontos.
 - **Sessions** als signierte, httpOnly-Cookies (JWT, 7 Tage). Jeder geschützte
   Aufruf wird **gegen die Datenbank geprüft**: gelöschte/deaktivierte Konten und
   Rollenänderungen wirken sofort, ohne auf den Token-Ablauf zu warten.
@@ -88,6 +91,8 @@ Jedes Inhalts-Element hat einen Typ, der Eingabe und Darstellung steuert:
 - **Eingabevalidierung**: Link-URLs werden auf `http(s)` beschränkt (gefährliche
   Schemata wie `javascript:` werden abgelehnt); Such- und ID-Parameter sind
   gegen Filter-Injection abgesichert.
+- **Dateiformate** werden am Inhalt erkannt: nur PDF, PNG, JPG, GIF und WebP, für
+  Logo und Symbole zusätzlich SVG.
 - **Datei-Uploads** werden serverseitig in einen **privaten** Storage-Bucket
   geladen und ausschließlich über die App ausgeliefert.
 - **Datenschutz**: Bei Scans wird nur ein gesalzener Hash der IP gespeichert,
@@ -108,7 +113,7 @@ Jedes Inhalts-Element hat einen Typ, der Eingabe und Darstellung steuert:
 | `SUPABASE_URL` | Supabase Projekt-URL, z. B. `https://xxxx.supabase.co` |
 | `SUPABASE_SERVICE_ROLE_KEY` | Service-Role-Key (Supabase → Project Settings → API). **Server-only.** |
 | `SESSION_SECRET` | Langer Zufallsstring zum Signieren der Session-Cookies (`openssl rand -hex 32`). |
-| `APP_BASE_URL` | Optional: Fallback-Basis-URL für QR-Links (sonst im Backoffice setzen). |
+| `APP_BASE_URL` | Öffentliche Adresse, z. B. `https://qr.alexkremer.click`. Hinter einem Reverse-Proxy (Hostinger, Docker) **immer setzen**: Sie wird für QR-Links, Passwort-Mails und SSO verwendet. |
 
 Siehe `.env.example`.
 
@@ -132,6 +137,14 @@ Siehe `.env.example`.
    zum Anlegen des ersten Administrators.
 5. Unter **Einstellungen → Darstellung** die **Basis-URL für QR-Codes** auf die
    endgültige Domain setzen, **bevor** QR-Codes gedruckt werden.
+
+---
+
+## Deployment bei Hostinger
+
+Die App läuft als Node.js-Website unter <https://qr.alexkremer.click>. Hostinger
+baut den verbundenen Zweig bei jedem Push neu. Die Umgebungsvariablen stehen in
+hPanel unter **Websites → qr.alexkremer.click → Umgebungsvariablen**.
 
 ---
 

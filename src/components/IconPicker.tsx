@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { icons as lucideIcons } from 'lucide-react';
+import { lucideIcon } from '@/components/lucide';
 
 interface Template { key: string; label: string }
 interface CustomIcon { value: string; url: string; name: string }
@@ -9,7 +9,7 @@ interface CustomIcon { value: string; url: string; name: string }
 function Preview({ value }: { value: string }) {
   if (value.startsWith('custom:')) return null;
   const name = value.replace('lucide:', '');
-  const Cmp = (lucideIcons as Record<string, React.ComponentType<{ size?: number }>>)[name] ?? lucideIcons.Link;
+  const Cmp = lucideIcon(name);
   return <Cmp size={22} />;
 }
 
@@ -77,7 +77,7 @@ export function IconPicker({
           <div className="grid grid-cols-6 sm:grid-cols-8 gap-2">
             {templates.map((t) => {
               const v = `lucide:${t.key}`;
-              const Cmp = (lucideIcons as Record<string, React.ComponentType<{ size?: number }>>)[t.key] ?? lucideIcons.Link;
+              const Cmp = lucideIcon(t.key);
               return (
                 <button
                   type="button"

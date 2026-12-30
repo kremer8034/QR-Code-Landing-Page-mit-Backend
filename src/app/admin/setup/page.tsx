@@ -16,7 +16,7 @@ export default async function SetupPage({
   if (!isSupabaseConfigured()) redirect('/admin/login');
 
   const users = await countAdminUsers().catch(() => -1);
-  if (users > 0) redirect('/admin/login');
+  if (users !== 0) redirect('/admin/login');
 
   return (
     <div className="min-h-screen flex items-center justify-center p-6">
@@ -27,7 +27,7 @@ export default async function SetupPage({
 
           {error === 'weak' ? (
             <div className="mb-4">
-              <Alert kind="error">Bitte E-Mail angeben und ein Passwort mit mindestens 8 Zeichen.</Alert>
+              <Alert kind="error">Bitte E-Mail angeben und ein Passwort mit mindestens 10 Zeichen.</Alert>
             </div>
           ) : null}
           {error === 'failed' ? (
@@ -43,8 +43,8 @@ export default async function SetupPage({
             <Field label="E-Mail">
               <Input name="email" type="email" autoComplete="username" required />
             </Field>
-            <Field label="Passwort" hint="Mindestens 8 Zeichen.">
-              <Input name="password" type="password" autoComplete="new-password" required minLength={8} />
+            <Field label="Passwort" hint="Mindestens 10 Zeichen.">
+              <Input name="password" type="password" autoComplete="new-password" required minLength={10} />
             </Field>
             <Button type="submit" className="w-full">Konto anlegen &amp; anmelden</Button>
           </form>

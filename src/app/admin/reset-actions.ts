@@ -1,10 +1,11 @@
 'use server';
 
 import { redirect } from 'next/navigation';
-import { headers } from 'next/headers';
 import { createHash, randomBytes } from 'node:crypto';
 import { getSupabaseAdmin } from '@/lib/supabase';
 import { getSettings } from '@/lib/settings';
+import { publicOrigin } from '@/lib/origin';
+import { allow, clientIp } from '@/lib/ratelimit';
 import { hashPassword, findUserByEmail } from '@/lib/auth';
 import { sendMail, smtpConfigured } from '@/lib/mailer';
 import type { AdminUser } from '@/lib/types';
@@ -13,11 +14,8 @@ function hashToken(token: string): string {
   return createHash('sha256').update(token).digest('hex');
 }
 
-async function requestOrigin(): Promise<string> {
-  const h = await headers();
-  const host = h.get('host');
-  const proto = h.get('x-forwarded-proto') ?? 'https';
-  return host ? `${proto}://${host}` : '';
+function escapeHtml(s: string): string {
+  return s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 }
 
 export async function forgotPasswordAction(formData: FormData) {
@@ -25,7 +23,9 @@ export async function forgotPasswordAction(formData: FormData) {
 
   // Always behave identically regardless of whether the account exists,
   // to avoid leaking which e-mail addresses are registered.
-  if (email) {
+  const hour = 60 * 60 * 1000;
+  const allowed = allow(`forgot:ip:${await clientIp()}`, 10, hour) && allow(`forgot:mail:${email.slice(0, 200)}`, 3, hour);
+  if (email && allowed) {
     try {
       const user = await findUserByEmail(email);
       const settings = await getSettings();
@@ -38,9 +38,10 @@ export async function forgotPasswordAction(formData: FormData) {
           .update({ reset_token_hash: hashToken(token), reset_expires: expires })
           .eq('id', user.id);
 
-        const origin = await requestOrigin();
+        const origin = await publicOrigin();
         const link = `${origin}/admin/reset?token=${token}`;
-        await sendMail(
+        // Not awaited: the response time must not reveal whether the account exists.
+        void sendMail(
           {
             to: user.email,
             subject: `${settings.app_name}: Passwort zurücksetzen`,
@@ -50,7 +51,7 @@ export async function forgotPasswordAction(formData: FormData) {
               `um ein neues Passwort zu vergeben (gültig für 1 Stunde):\n\n${link}\n\n` +
               `Falls Sie das nicht angefordert haben, ignorieren Sie diese E-Mail.`,
             html:
-              `<p>Hallo ${user.name || ''},</p>` +
+              `<p>Hallo ${escapeHtml(user.name || '')},</p>` +
               `<p>Sie haben das Zurücksetzen Ihres Passworts angefordert. Klicken Sie auf den folgenden Link, ` +
               `um ein neues Passwort zu vergeben (gültig für 1&nbsp;Stunde):</p>` +
               `<p><a href="${link}">${link}</a></p>` +
@@ -73,8 +74,8 @@ export async function resetPasswordAction(formData: FormData) {
   const password2 = String(formData.get('password2') ?? '');
 
   if (!token) redirect('/admin/login');
-  if (password.length < 8) redirect(`/admin/reset?token=${token}&error=weak`);
-  if (password !== password2) redirect(`/admin/reset?token=${token}&error=mismatch`);
+  if (password.length < 10) redirect(`/admin/reset?token=${encodeURIComponent(token)}&error=weak`);
+  if (password !== password2) redirect(`/admin/reset?token=${encodeURIComponent(token)}&error=mismatch`);
 
   const supabase = getSupabaseAdmin();
   const { data } = await supabase
@@ -88,7 +89,7 @@ export async function resetPasswordAction(formData: FormData) {
     redirect('/admin/reset?error=expired');
   }
 
-  const { hash, salt } = hashPassword(password);
+  const { hash, salt } = await hashPassword(password);
   await supabase
     .from('admin_users')
     .update({ password_hash: hash, password_salt: salt, reset_token_hash: null, reset_expires: null })

@@ -18,6 +18,13 @@ const TABS: { key: string; label: string; adminOnly?: boolean }[] = [
   { key: 'icons', label: 'Symbole' },
 ];
 
+const ERRORS: Record<string, string> = {
+  save: 'Konnte nicht gespeichert werden. Bitte erneut versuchen.',
+  baseurl: 'Bitte eine gültige Basis-URL angeben (https://…).',
+  file: 'Das Logo wurde nicht übernommen. Erlaubt sind PNG, JPG, GIF, WebP und SVG.',
+  icon: 'Das Symbol wurde nicht übernommen. Erlaubt sind PNG, JPG, GIF, WebP und SVG.',
+};
+
 export default async function SettingsPage({
   searchParams,
 }: {
@@ -48,7 +55,8 @@ export default async function SettingsPage({
       {sp.saved && sp.saved !== 'testmail' ? <div className="mb-4"><Alert kind="success">Gespeichert.</Alert></div> : null}
       {sp.error === 'testmail' ? <div className="mb-4"><Alert kind="error">Testnachricht konnte nicht gesendet werden. Bitte SMTP-Einstellungen prüfen.</Alert></div> : null}
       {sp.error === 'userexists' ? <div className="mb-4"><Alert kind="error">Diese E-Mail existiert bereits.</Alert></div> : null}
-      {sp.error === 'user' ? <div className="mb-4"><Alert kind="error">Bitte gültige E-Mail und Passwort (min. 8 Zeichen) angeben.</Alert></div> : null}
+      {sp.error === 'user' ? <div className="mb-4"><Alert kind="error">Bitte gültige E-Mail und Passwort (min. 10 Zeichen) angeben.</Alert></div> : null}
+      {sp.error && ERRORS[sp.error] ? <div className="mb-4"><Alert kind="error">{ERRORS[sp.error]}</Alert></div> : null}
 
       <div className="flex gap-1 mb-6 border-b border-gray-200 overflow-x-auto">
         {visibleTabs.map((t) => (
@@ -80,7 +88,7 @@ export default async function SettingsPage({
                 </Field>
               </div>
 
-              <Field label="Logo" hint="PNG/JPG. Erscheint im Backoffice, auf Landingpages und Etiketten.">
+              <Field label="Logo" hint="PNG oder JPG (SVG erscheint nicht auf Etiketten). Erscheint im Backoffice, auf Landingpages und Etiketten.">
                 {settings.logo_url ? (
                   <div className="flex items-center gap-3 mb-2">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -210,7 +218,7 @@ export default async function SettingsPage({
                 <input type="checkbox" name="oidc_auto_create" defaultChecked={settings.oidc_auto_create} className="h-4 w-4" />
                 Neue Backoffice-Benutzer bei erster Anmeldung automatisch anlegen
               </label>
-              <Field label="Erlaubte E-Mail-Domains für Auto-Anlage" hint="Kommagetrennt, z. B. brk.de,kv-musterstadt.de. Leer = alle.">
+              <Field label="Erlaubte E-Mail-Domains für Auto-Anlage" hint="Kommagetrennt, z. B. brk.de,kv-musterstadt.de. Leer = keine automatische Anlage.">
                 <Input name="oidc_allowed_domains" defaultValue={settings.oidc_allowed_domains ?? ''} />
               </Field>
               <Button type="submit">SSO-Einstellungen speichern</Button>
@@ -233,7 +241,7 @@ export default async function SettingsPage({
                     <option value="admin">Administrator</option>
                   </Select>
                 </Field>
-                <Field label="Passwort" hint="Mindestens 8 Zeichen."><Input name="password" type="password" required minLength={8} /></Field>
+                <Field label="Passwort" hint="Mindestens 10 Zeichen."><Input name="password" type="password" required minLength={10} /></Field>
                 <Button type="submit">Benutzer anlegen</Button>
               </form>
             </CardBody>
@@ -254,7 +262,7 @@ export default async function SettingsPage({
                     <summary className="text-sm text-gray-500 cursor-pointer">Verwalten</summary>
                     <form action={resetUserPassword} className="mt-3 flex gap-2">
                       <input type="hidden" name="id" value={u.id} />
-                      <Input name="password" type="password" placeholder="Neues Passwort" minLength={8} />
+                      <Input name="password" type="password" placeholder="Neues Passwort" minLength={10} />
                       <Button type="submit" variant="ghost">Setzen</Button>
                     </form>
                     {u.id !== session.id ? (
@@ -301,7 +309,6 @@ export default async function SettingsPage({
                       <div className="text-xs text-gray-500 truncate mt-1">{i.name}</div>
                       <form action={deleteIcon}>
                         <input type="hidden" name="id" value={i.id} />
-                        <input type="hidden" name="path" value={i.storage_path} />
                         <button className="text-xs text-red-600 hover:underline">löschen</button>
                       </form>
                     </div>

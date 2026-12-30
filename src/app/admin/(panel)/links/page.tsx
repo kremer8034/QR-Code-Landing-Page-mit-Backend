@@ -1,3 +1,4 @@
+import { fetchAll } from '@/lib/paginate';
 import { getSupabaseAdmin, supabasePublicUrl } from '@/lib/supabase';
 import { Alert, Card, CardBody, PageHeader } from '@/components/ui';
 import { ChevronUp, ChevronDown } from 'lucide-react';
@@ -18,26 +19,27 @@ export default async function LinksPage({
   const sp = await searchParams;
   const supabase = getSupabaseAdmin();
 
-  const [{ data: links }, { data: groups }, { data: placements }, { data: icons }, { data: vehicles }] =
+  const [{ data: links }, { data: groups }, placements, { data: icons }, vehicles] =
     await Promise.all([
       supabase.from('links').select('*').order('sort_order').order('created_at'),
       supabase.from('groups').select('*').order('name'),
-      supabase.from('link_placements').select('*'),
+      fetchAll<LinkPlacement>((a, b) => supabase.from('link_placements').select('*').order('id').range(a, b)),
       supabase.from('icons').select('*').order('created_at', { ascending: false }),
-      supabase.from('vehicles').select('id, license_plate, name, group_id').order('license_plate'),
+      fetchAll<Pick<Vehicle, 'id' | 'license_plate' | 'name' | 'group_id'>>((a, b) =>
+        supabase.from('vehicles').select('id, license_plate, name, group_id').order('license_plate').order('id').range(a, b)),
     ]);
 
   const linkList = (links as LinkItem[]) ?? [];
   const groupList = (groups as Group[]) ?? [];
   const groupNameMap = new Map(groupList.map((g) => [g.id, g.name]));
-  const allPlacements = (placements as LinkPlacement[]) ?? [];
+  const allPlacements = placements;
   const customIcons = ((icons as IconItem[]) ?? []).map((i) => ({
     value: i.storage_path,
     url: supabasePublicUrl('icons', i.storage_path),
     name: i.name,
   }));
 
-  const vehicleOptions = ((vehicles as Pick<Vehicle, 'id' | 'license_plate' | 'name' | 'group_id'>[]) ?? []).map((v) => ({
+  const vehicleOptions = vehicles.map((v) => ({
     id: v.id,
     label: v.license_plate || '(ohne Kennzeichen)',
     sub: [v.name, v.group_id ? groupNameMap.get(v.group_id) : null].filter(Boolean).join(' · '),
@@ -62,6 +64,9 @@ export default async function LinksPage({
       {sp.deleted ? <div className="mb-4"><Alert kind="success">Element gelöscht.</Alert></div> : null}
       {sp.error === 'create' ? <div className="mb-4"><Alert kind="error">Konnte nicht gespeichert werden. Bitte Eingaben/Datei prüfen.</Alert></div> : null}
       {sp.error === 'url' ? <div className="mb-4"><Alert kind="error">Bitte eine gültige Web-Adresse angeben (http:// oder https://).</Alert></div> : null}
+
+      {sp.error === 'file' ? <div className="mb-4"><Alert kind="error">Bitte eine passende Datei auswählen: PDF beim Typ „PDF-Dokument“, sonst PNG, JPG, GIF oder WebP.</Alert></div> : null}
+      {sp.error === 'upload' ? <div className="mb-4"><Alert kind="error">Die Datei konnte nicht gespeichert werden. Bitte erneut versuchen.</Alert></div> : null}
 
       <div className="grid lg:grid-cols-3 gap-6">
         {/* New element */}

@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
-import { getVehicleByPublicId, resolveVehicleLinks } from '@/lib/queries';
+import { getActiveVehicle, resolveVehicleLinks } from '@/lib/queries';
 import { getSettings, themeStyle } from '@/lib/settings';
 import { getSupabaseAdmin } from '@/lib/supabase';
 import { LandingClient } from './LandingClient';
@@ -15,7 +15,7 @@ export async function generateMetadata({
   params: Promise<{ publicId: string }>;
 }): Promise<Metadata> {
   const { publicId } = await params;
-  const vehicle = await getVehicleByPublicId(publicId);
+  const vehicle = await getActiveVehicle(publicId);
   const settings = await getSettings();
   const title = vehicle
     ? `${vehicle.license_plate || vehicle.name || 'Fahrzeug'} · ${settings.app_name}`
@@ -33,7 +33,7 @@ export default async function VehicleLanding({
   params: Promise<{ publicId: string }>;
 }) {
   const { publicId } = await params;
-  const vehicle = await getVehicleByPublicId(publicId);
+  const vehicle = await getActiveVehicle(publicId);
   if (!vehicle) notFound();
 
   const settings = await getSettings();

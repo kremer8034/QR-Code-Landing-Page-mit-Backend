@@ -1,5 +1,7 @@
 import { cookies } from 'next/headers';
-import { getOidcClient, oidcRedirectUri } from '@/lib/oidc';
+import * as client from 'openid-client';
+import { emailDomainAllowed, getOidcConfig, oidcRedirectUri } from '@/lib/oidc';
+import { publicOrigin } from '@/lib/origin';
 import { getSupabaseAdmin } from '@/lib/supabase';
 import { createSession } from '@/lib/auth';
 import type { AdminUser } from '@/lib/types';
@@ -7,42 +9,53 @@ import type { AdminUser } from '@/lib/types';
 export const dynamic = 'force-dynamic';
 
 export async function GET(request: Request) {
-  const url = new URL(request.url);
-  const origin = url.origin;
+  const origin = await publicOrigin();
 
   let ctx;
   try {
-    ctx = await getOidcClient(origin);
+    ctx = await getOidcConfig();
   } catch {
     return Response.redirect(`${origin}/admin/login?error=oidc_config`, 302);
   }
   if (!ctx) return Response.redirect(`${origin}/admin/login?error=oidc_disabled`, 302);
-  const { client, settings } = ctx;
+  const { config, settings } = ctx;
 
   const jar = await cookies();
   const codeVerifier = jar.get('oidc_verifier')?.value;
   const expectedState = jar.get('oidc_state')?.value;
+  const expectedNonce = jar.get('oidc_nonce')?.value;
+  jar.delete('oidc_nonce');
   jar.delete('oidc_verifier');
   jar.delete('oidc_state');
-  if (!codeVerifier || !expectedState) {
+  if (!codeVerifier || !expectedState || !expectedNonce) {
     return Response.redirect(`${origin}/admin/login?error=oidc_state`, 302);
   }
 
-  const params = Object.fromEntries(url.searchParams.entries());
+  // The token request must repeat the public redirect URI, not the internal one.
+  const callbackUrl = new URL(oidcRedirectUri(origin));
+  callbackUrl.search = new URL(request.url).search;
 
   let claims: Record<string, unknown>;
   try {
-    const tokenSet = await client.callback(oidcRedirectUri(origin), params, {
-      code_verifier: codeVerifier,
-      state: expectedState,
+    const tokens = await client.authorizationCodeGrant(config, callbackUrl, {
+      pkceCodeVerifier: codeVerifier,
+      expectedState,
+      expectedNonce,
+      idTokenExpected: true,
     });
-    claims = tokenSet.claims() as Record<string, unknown>;
+    claims = { ...tokens.claims() };
+    // Many providers deliver e-mail and name only through the userinfo endpoint.
+    if (!claims.email && config.serverMetadata().userinfo_endpoint) {
+      claims = { ...(await client.fetchUserInfo(config, tokens.access_token, String(claims.sub))), ...claims };
+    }
   } catch {
     return Response.redirect(`${origin}/admin/login?error=oidc_exchange`, 302);
   }
 
   const sub = String(claims.sub ?? '');
-  const email = String(claims.email ?? '').toLowerCase();
+  const email = String(claims.email ?? '').trim().toLowerCase();
+  // Some providers omit the claim; only an explicit "false" is untrusted.
+  const emailTrusted = Boolean(email) && claims.email_verified !== false && claims.email_verified !== 'false';
   const name =
     String(claims.displayName ?? claims.name ?? `${claims.given_name ?? ''} ${claims.family_name ?? ''}`).trim();
   if (!sub) return Response.redirect(`${origin}/admin/login?error=oidc_claims`, 302);
@@ -55,11 +68,14 @@ export async function GET(request: Request) {
     const { data } = await supabase.from('admin_users').select('*').eq('oidc_sub', sub).maybeSingle();
     user = (data as AdminUser) ?? null;
   }
-  if (!user && email) {
+  if (!user && emailTrusted) {
     const { data } = await supabase.from('admin_users').select('*').eq('email', email).maybeSingle();
     user = (data as AdminUser) ?? null;
+    // An account already tied to another SSO identity must not be taken over.
+    if (user?.oidc_sub) return Response.redirect(`${origin}/admin/login?error=oidc_nouser`, 302);
     if (user) {
       await supabase.from('admin_users').update({ oidc_sub: sub, provider: 'oidc' }).eq('id', user.id);
+      user = { ...user, provider: 'oidc' };
     }
   }
 
@@ -68,11 +84,7 @@ export async function GET(request: Request) {
     if (!settings.oidc_auto_create) {
       return Response.redirect(`${origin}/admin/login?error=oidc_nouser`, 302);
     }
-    const allowed = (settings.oidc_allowed_domains ?? '')
-      .split(',')
-      .map((d) => d.trim().toLowerCase())
-      .filter(Boolean);
-    if (allowed.length && !allowed.some((d) => email.endsWith(`@${d}`) || email.endsWith(d))) {
+    if (!emailTrusted || !emailDomainAllowed(email, settings.oidc_allowed_domains)) {
       return Response.redirect(`${origin}/admin/login?error=oidc_domain`, 302);
     }
     const { data } = await supabase
@@ -88,7 +100,7 @@ export async function GET(request: Request) {
   }
 
   await supabase.from('admin_users').update({ last_login: new Date().toISOString() }).eq('id', user.id);
-  await createSession({ id: user.id, email: user.email, name: user.name, role: user.role });
+  await createSession(user);
 
   return Response.redirect(`${origin}/admin`, 302);
 }

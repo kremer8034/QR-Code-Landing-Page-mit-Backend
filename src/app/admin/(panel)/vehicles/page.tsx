@@ -1,5 +1,7 @@
 import Link from 'next/link';
+import { fetchAll } from '@/lib/paginate';
 import { getSupabaseAdmin } from '@/lib/supabase';
+import { isUuid } from '@/lib/validate';
 import { Alert, Card, CardBody, LinkButton, PageHeader } from '@/components/ui';
 import type { Group, Vehicle } from '@/lib/types';
 import { VehicleListClient } from './VehicleListClient';
@@ -9,7 +11,7 @@ export const dynamic = 'force-dynamic';
 export default async function VehiclesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; group?: string; imported?: string; skipped?: string; deleted?: string }>;
+  searchParams: Promise<{ q?: string; group?: string; imported?: string; skipped?: string; deleted?: string; error?: string }>;
 }) {
   const sp = await searchParams;
   const supabase = getSupabaseAdmin();
@@ -18,17 +20,16 @@ export default async function VehiclesPage({
   const groupList = (groups as Group[]) ?? [];
   const groupMap = new Map(groupList.map((g) => [g.id, g]));
 
-  let query = supabase.from('vehicles').select('*').order('created_at', { ascending: false });
-  if (sp.group) query = query.eq('group_id', sp.group);
-  if (sp.q) {
+  const list = await fetchAll<Vehicle>((from, to) => {
+    let query = supabase.from('vehicles').select('*').order('created_at', { ascending: false }).order('id');
+    if (sp.group && isUuid(sp.group)) query = query.eq('group_id', sp.group);
     // Strip characters that are significant in PostgREST filter strings
     // (commas, parentheses, dots, wildcards, quotes) to prevent filter
     // injection via the `or` expression, then limit length.
-    const q = sp.q.replace(/[%,()*."'\\]/g, ' ').trim().slice(0, 100);
+    const q = (sp.q ?? '').replace(/[%,()*."'\\]/g, ' ').trim().slice(0, 100);
     if (q) query = query.or(`license_plate.ilike.%${q}%,name.ilike.%${q}%,vin.ilike.%${q}%`);
-  }
-  const { data: vehicles } = await query;
-  const list = (vehicles as Vehicle[]) ?? [];
+    return query.range(from, to);
+  });
 
   return (
     <div>
@@ -42,6 +43,9 @@ export default async function VehiclesPage({
           </div>
         }
       />
+
+      {sp.deleted ? <div className="mb-4"><Alert kind="success">Fahrzeug gelöscht.</Alert></div> : null}
+      {sp.error ? <div className="mb-4"><Alert kind="error">Das Fahrzeug konnte nicht gespeichert werden.</Alert></div> : null}
 
       {sp.imported ? (
         <div className="mb-4">

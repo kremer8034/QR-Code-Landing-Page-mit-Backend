@@ -57,6 +57,11 @@ export default async function LoginPage({
               <Alert kind="error">E-Mail oder Passwort ist ungültig.</Alert>
             </div>
           ) : null}
+          {error === 'limit' ? (
+            <div className="mb-4">
+              <Alert kind="error">Zu viele Versuche. Bitte warten Sie 15 Minuten.</Alert>
+            </div>
+          ) : null}
           {error?.startsWith('oidc') ? (
             <div className="mb-4">
               <Alert kind="error">Die SSO-Anmeldung ist fehlgeschlagen. Bitte erneut versuchen oder mit E-Mail/Passwort anmelden.</Alert>

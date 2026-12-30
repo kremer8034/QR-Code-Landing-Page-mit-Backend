@@ -3,7 +3,7 @@ import type { ComponentProps, ReactNode } from 'react';
 
 export function Card({ children, className = '' }: { children: ReactNode; className?: string }) {
   return (
-    <div className={`rounded-2xl bg-white ring-1 ring-gray-200 shadow-sm ${className}`}>{children}</div>
+    <div className={`rounded-2xl bg-white ring-1 ring-gray-200 shadow-xs ${className}`}>{children}</div>
   );
 }
 
@@ -98,7 +98,7 @@ export function Field({
 }
 
 export const inputClass =
-  'w-full rounded-xl ring-1 ring-gray-300 px-3.5 py-2.5 text-gray-900 focus:outline-none focus:ring-2 focus:ring-gray-900';
+  'w-full rounded-xl ring-1 ring-gray-300 px-3.5 py-2.5 text-gray-900 focus:outline-hidden focus:ring-2 focus:ring-gray-900';
 
 export function Input(props: ComponentProps<'input'>) {
   return <input {...props} className={`${inputClass} ${props.className ?? ''}`} />;

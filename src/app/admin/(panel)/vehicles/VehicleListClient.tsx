@@ -30,26 +30,24 @@ export function VehicleListClient({ vehicles }: { vehicles: Row[] }) {
     setSelected(allSelected ? new Set() : new Set(vehicles.map((v) => v.id)));
   };
 
-  const printSelected = () => {
-    if (selected.size === 0) return;
-    const ids = [...selected].join(',');
-    window.open(`/api/labels?ids=${ids}`, '_blank');
-  };
-
   return (
-    <div className="rounded-2xl bg-white ring-1 ring-gray-200 shadow-sm overflow-hidden">
+    <div className="rounded-2xl bg-white ring-1 ring-gray-200 shadow-xs overflow-hidden">
       <div className="flex items-center justify-between gap-3 p-4 border-b border-gray-100 bg-gray-50">
         <label className="flex items-center gap-2 text-sm text-gray-600">
           <input type="checkbox" checked={allSelected} onChange={toggleAll} className="h-4 w-4" />
           {selected.size > 0 ? `${selected.size} ausgewählt` : 'Alle auswählen'}
         </label>
+        {/* POST: the ids of a large fleet do not fit into a URL. */}
+        <form action="/api/labels" method="post" target="_blank">
+        <input type="hidden" name="ids" value={[...selected].join(',')} />
         <button
-          onClick={printSelected}
+          type="submit"
           disabled={selected.size === 0}
           className="inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold btn-brand disabled:opacity-40"
         >
           <Printer size={16} /> Etiketten-PDF ({selected.size})
         </button>
+        </form>
       </div>
 
       <ul className="divide-y divide-gray-100">

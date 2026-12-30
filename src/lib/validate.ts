@@ -4,6 +4,11 @@ export function isUuid(value: string | null | undefined): boolean {
   return typeof value === 'string' && UUID_RE.test(value);
 }
 
+/** A #rrggbb colour, or the fallback. */
+export function hexColor(value: unknown, fallback: string): string {
+  return typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value) ? value : fallback;
+}
+
 /**
  * Normalise and validate a user-supplied web link.
  * - trims input

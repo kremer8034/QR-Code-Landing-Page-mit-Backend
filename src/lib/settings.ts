@@ -1,4 +1,5 @@
 import { getSupabaseAdmin } from './supabase';
+import { configuredOrigin } from './origin';
 import type { Settings } from './types';
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -40,15 +41,13 @@ export async function getSettings(): Promise<Settings> {
 
 /**
  * Resolve the public base URL used to build QR target links.
- * Priority: explicit setting -> request origin -> env -> empty (relative).
+ * Priority: explicit setting -> APP_BASE_URL -> request origin -> empty (relative).
  */
 export function resolveBaseUrl(settings: Settings, requestOrigin?: string | null): string {
   if (settings.qr_base_url && settings.qr_base_url.trim()) {
     return settings.qr_base_url.trim().replace(/\/+$/, '');
   }
-  if (requestOrigin) return requestOrigin.replace(/\/+$/, '');
-  if (process.env.APP_BASE_URL) return process.env.APP_BASE_URL.replace(/\/+$/, '');
-  return '';
+  return configuredOrigin() ?? requestOrigin?.replace(/\/+$/, '') ?? '';
 }
 
 /** Pick black or white text for good contrast against a hex background. */

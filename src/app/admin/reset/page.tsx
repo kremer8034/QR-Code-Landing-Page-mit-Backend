@@ -35,7 +35,7 @@ export default async function ResetPage({
               <p className="text-gray-500 mb-6">Bitte vergeben Sie ein neues Passwort für Ihr Konto.</p>
 
               {error === 'weak' ? (
-                <div className="mb-4"><Alert kind="error">Das Passwort muss mindestens 8 Zeichen lang sein.</Alert></div>
+                <div className="mb-4"><Alert kind="error">Das Passwort muss mindestens 10 Zeichen lang sein.</Alert></div>
               ) : null}
               {error === 'mismatch' ? (
                 <div className="mb-4"><Alert kind="error">Die Passwörter stimmen nicht überein.</Alert></div>
@@ -43,11 +43,11 @@ export default async function ResetPage({
 
               <form action={resetPasswordAction} className="space-y-4">
                 <input type="hidden" name="token" value={token} />
-                <Field label="Neues Passwort" hint="Mindestens 8 Zeichen.">
-                  <Input name="password" type="password" autoComplete="new-password" required minLength={8} />
+                <Field label="Neues Passwort" hint="Mindestens 10 Zeichen.">
+                  <Input name="password" type="password" autoComplete="new-password" required minLength={10} />
                 </Field>
                 <Field label="Passwort wiederholen">
-                  <Input name="password2" type="password" autoComplete="new-password" required minLength={8} />
+                  <Input name="password2" type="password" autoComplete="new-password" required minLength={10} />
                 </Field>
                 <Button type="submit" className="w-full">Passwort speichern</Button>
               </form>

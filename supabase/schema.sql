@@ -143,6 +143,10 @@ alter table public.group_link_order enable row level security;
 alter table public.icons           enable row level security;
 alter table public.scans           enable row level security;
 
+-- Second barrier besides RLS: the public API keys get no table rights at all.
+revoke all on public.settings, public.admin_users, public.groups, public.vehicles, public.links,
+  public.link_placements, public.group_link_order, public.icons, public.scans from anon, authenticated;
+
 -- Storage buckets (run once):
 -- Public buckets for logo + custom icons; private bucket for uploaded
 -- documents/images (streamed inline by the app).

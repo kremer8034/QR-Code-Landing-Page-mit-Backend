@@ -1,4 +1,4 @@
-import { icons as lucideIcons } from 'lucide-react';
+import { lucideIcon } from '@/components/lucide';
 import { parseIcon } from '@/lib/icons';
 
 interface IconProps {
@@ -19,7 +19,6 @@ export function Icon({ icon, className, size = 24 }: IconProps) {
     return <img src={parsed.url} alt="" width={size} height={size} className={className} style={{ objectFit: 'contain' }} />;
   }
 
-  const Cmp = (lucideIcons as Record<string, React.ComponentType<{ size?: number; className?: string }>>)[parsed.value]
-    ?? lucideIcons.Link;
+  const Cmp = lucideIcon(parsed.value);
   return <Cmp size={size} className={className} />;
 }

@@ -1,3 +1,4 @@
+import { fetchAll } from '@/lib/paginate';
 import { getSupabaseAdmin } from '@/lib/supabase';
 import { Card, CardBody, PageHeader } from '@/components/ui';
 import type { Vehicle } from '@/lib/types';
@@ -9,15 +10,16 @@ export default async function StatsPage() {
   const now = Date.now();
   const since30 = new Date(now - 30 * 24 * 60 * 60 * 1000).toISOString();
 
-  // Pull recent scans (cap to a sane number) and aggregate in memory.
-  const { data: scans } = await supabase
-    .from('scans')
-    .select('vehicle_id, created_at')
-    .gte('created_at', since30)
-    .order('created_at', { ascending: false })
-    .limit(20000);
-
-  const list = (scans as { vehicle_id: string; created_at: string }[]) ?? [];
+  // Pull recent scans and aggregate in memory.
+  const list = await fetchAll<{ vehicle_id: string; created_at: string }>((a, b) =>
+    supabase
+      .from('scans')
+      .select('vehicle_id, created_at')
+      .gte('created_at', since30)
+      .order('created_at', { ascending: false })
+      .order('id', { ascending: false })
+      .range(a, b),
+  );
 
   const day = 24 * 60 * 60 * 1000;
   let last24 = 0;
@@ -37,11 +39,13 @@ export default async function StatsPage() {
   const ranked = [...perVehicle.entries()].sort((a, b) => b[1].count - a[1].count);
   let vehicleMap = new Map<string, Vehicle>();
   if (ranked.length) {
-    const { data: vs } = await supabase.from('vehicles').select('*').in('id', ranked.map(([id]) => id));
-    vehicleMap = new Map((vs as Vehicle[] ?? []).map((v) => [v.id, v]));
+    const vs = await fetchAll<Vehicle>((a, b) => supabase.from('vehicles').select('*').order('id').range(a, b));
+    vehicleMap = new Map(vs.map((v) => [v.id, v]));
   }
+  const { data: groups } = await supabase.from('groups').select('id, name');
+  const groupNames = new Map(((groups as { id: string; name: string }[]) ?? []).map((g) => [g.id, g.name]));
 
-  const fmt = (iso: string) => new Date(iso).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' });
+  const fmt = (iso: string) => new Date(iso).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Europe/Berlin' });
 
   const cards = [
     { label: 'Letzte 24 Stunden', value: last24 },
@@ -87,8 +91,8 @@ export default async function StatsPage() {
                   const v = vehicleMap.get(id);
                   return (
                     <tr key={id} className="border-b border-gray-50 hover:bg-gray-50">
-                      <td className="px-5 py-3 font-medium text-gray-900">{v?.license_plate ?? '—'} {v?.name ? <span className="text-gray-400">· {v.name}</span> : null}</td>
-                      <td className="px-5 py-3 text-gray-500">—</td>
+                      <td className="px-5 py-3 font-medium text-gray-900">{v?.license_plate || '—'} {v?.name ? <span className="text-gray-400">· {v.name}</span> : null}</td>
+                      <td className="px-5 py-3 text-gray-500">{groupNames.get(v?.group_id ?? '') ?? '—'}</td>
                       <td className="px-5 py-3 text-right font-bold">{info.count}</td>
                       <td className="px-5 py-3 text-gray-500">{fmt(info.last)}</td>
                     </tr>

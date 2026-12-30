@@ -17,6 +17,16 @@ function hexToRgb(hex: string) {
   return rgb(isNaN(r) ? 0 : r, isNaN(g) ? 0 : g, isNaN(b) ? 0 : b);
 }
 
+/** The built-in PDF fonts only cover WinAnsi; anything else would abort the whole PDF. */
+function printable(text: string, font: import('pdf-lib').PDFFont): string {
+  const known = new Set(font.getCharacterSet());
+  return [...text.normalize('NFC')]
+    .map((c) => (known.has(c.codePointAt(0)!) ? c : /\s/.test(c) ? ' ' : c.normalize('NFD')[0]))
+    .filter((c) => known.has(c.codePointAt(0)!))
+    .join('')
+    .trim();
+}
+
 /** Shrink a string until it fits maxWidth at the given font size. */
 function fitText(text: string, font: import('pdf-lib').PDFFont, size: number, maxWidth: number): number {
   let s = size;
@@ -56,6 +66,7 @@ export async function buildLabelPdf(
   }
 
   const brand = hexToRgb(settings.primary_color);
+  const logoW = logo ? Math.min((logo.width / logo.height) * 7 * MM, 16 * MM) : 0;
 
   for (const v of vehicles) {
     const page = pdf.addPage([LABEL_W, LABEL_H]);
@@ -73,7 +84,7 @@ export async function buildLabelPdf(
     const textW = LABEL_W - textX - margin;
     let cursorY = LABEL_H - margin - 8;
 
-    const headline = (v.label_headline || settings.label_headline || '').trim();
+    const headline = printable(v.label_headline || settings.label_headline || '', fontBold);
     if (headline) {
       const size = fitText(headline, fontBold, 9, textW);
       page.drawText(headline, { x: textX, y: cursorY, size, font: fontBold, color: brand });
@@ -81,7 +92,7 @@ export async function buildLabelPdf(
     }
 
     // License plate — the main, clearly legible identifier for the driver.
-    const plate = (v.license_plate || v.name || '').trim();
+    const plate = printable(v.license_plate || v.name || '', fontBold);
     if (plate) {
       const size = fitText(plate, fontBold, 16, textW);
       cursorY -= size;
@@ -90,7 +101,7 @@ export async function buildLabelPdf(
     }
 
     // Optional friendly name / model under the plate.
-    const name = (v.name && v.name !== plate ? v.name : '').trim();
+    const name = printable(v.license_plate && v.name !== v.license_plate ? v.name : '', font);
     if (name) {
       const size = fitText(name, font, 8, textW);
       cursorY -= size;
@@ -98,24 +109,19 @@ export async function buildLabelPdf(
     }
 
     // Call to action at the bottom.
-    const subtext = (settings.label_subtext || 'Hier scannen').trim();
+    const subtext = printable(settings.label_subtext || 'Hier scannen', fontBold);
     if (subtext) {
-      const size = fitText(subtext, fontBold, 9, textW - (logo ? 12 * MM : 0));
+      const size = fitText(subtext, fontBold, 9, textW - (logoW ? logoW + 1 * MM : 0));
       page.drawText(subtext, { x: textX, y: margin + 1, size, font: fontBold, color: brand });
     }
 
     // Optional small logo in the bottom-right corner.
     if (logo) {
-      const lh = 7 * MM;
-      const lw = (logo.width / logo.height) * lh;
-      const maxLw = 16 * MM;
-      const fw = Math.min(lw, maxLw);
-      const fh = (logo.height / logo.width) * fw;
       page.drawImage(logo, {
-        x: LABEL_W - margin - fw,
+        x: LABEL_W - margin - logoW,
         y: margin,
-        width: fw,
-        height: fh,
+        width: logoW,
+        height: (logo.height / logo.width) * logoW,
       });
     }
   }

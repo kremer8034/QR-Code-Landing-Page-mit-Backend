@@ -19,7 +19,7 @@ function Button({
     <a
       href={href}
       {...(newTab ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
-      className="group flex items-center gap-4 rounded-2xl bg-white shadow-sm ring-1 ring-gray-200 px-4 py-4 active:scale-[0.99] transition-transform"
+      className="group flex items-center gap-4 rounded-2xl bg-white shadow-xs ring-1 ring-gray-200 px-4 py-4 active:scale-[0.99] transition-transform"
     >
       <span
         className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl"
@@ -50,7 +50,7 @@ export function ContentList({ items, publicId }: { items: ResolvedLink[]; public
         // Inline info text block (no click).
         if (link.type === 'text') {
           return (
-            <div key={link.id} className="rounded-2xl bg-white shadow-sm ring-1 ring-gray-200 px-4 py-4">
+            <div key={link.id} className="rounded-2xl bg-white shadow-xs ring-1 ring-gray-200 px-4 py-4">
               {link.label ? (
                 <div className="flex items-center gap-2 mb-1.5 font-semibold text-gray-900">
                   <span style={{ color: 'var(--brand)' }}><Icon icon={link.icon} size={18} /></span>
@@ -66,7 +66,7 @@ export function ContentList({ items, publicId }: { items: ResolvedLink[]; public
         if (link.type === 'image') {
           if (!link.storage_path) return null;
           return (
-            <figure key={link.id} className="rounded-2xl bg-white shadow-sm ring-1 ring-gray-200 overflow-hidden">
+            <figure key={link.id} className="rounded-2xl bg-white shadow-xs ring-1 ring-gray-200 overflow-hidden">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={`/api/content/${link.id}`} alt={link.label || ''} className="w-full h-auto block" />
               {link.label ? <figcaption className="px-4 py-2 text-sm text-gray-600">{link.label}</figcaption> : null}

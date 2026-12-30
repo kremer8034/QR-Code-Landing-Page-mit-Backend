@@ -1,7 +1,8 @@
 import { notFound } from 'next/navigation';
-import { headers } from 'next/headers';
 import { getSupabaseAdmin } from '@/lib/supabase';
 import { getSettings, resolveBaseUrl } from '@/lib/settings';
+import { publicOrigin } from '@/lib/origin';
+import { isUuid } from '@/lib/validate';
 import { vehicleUrl } from '@/lib/qr';
 import {
   Alert, Button, Card, CardBody, Field, Input, LinkButton, PageHeader, Select, Textarea,
@@ -24,6 +25,7 @@ export default async function VehicleEditPage({
   searchParams: Promise<{ saved?: string; created?: string; links?: string }>;
 }) {
   const { id } = await params;
+  if (!isUuid(id)) notFound();
   const sp = await searchParams;
   const supabase = getSupabaseAdmin();
 
@@ -55,11 +57,7 @@ export default async function VehicleEditPage({
   // Build the absolute landing-page URL. Prefer the configured QR base URL;
   // otherwise fall back to the current request host so we always show a full,
   // copyable URL (never just the relative /v/<id> path).
-  const h = await headers();
-  const host = h.get('host');
-  const proto = h.get('x-forwarded-proto') ?? 'https';
-  const requestOrigin = host ? `${proto}://${host}` : null;
-  const baseUrl = resolveBaseUrl(settings, requestOrigin);
+  const baseUrl = resolveBaseUrl(settings, await publicOrigin());
   const target = vehicleUrl(baseUrl || '', vehicle.public_id);
 
   return (
@@ -109,7 +107,7 @@ export default async function VehicleEditPage({
                 </Field>
                 <label className="flex items-center gap-2">
                   <input type="checkbox" name="active" defaultChecked={vehicle.active} className="h-4 w-4" />
-                  <span className="text-sm text-gray-700">Aktiv</span>
+                  <span className="text-sm text-gray-700">Aktiv (ohne Haken ist die Seite hinter dem QR-Code nicht erreichbar)</span>
                 </label>
                 <Button type="submit">Speichern</Button>
               </form>

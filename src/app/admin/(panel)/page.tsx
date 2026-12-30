@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { fetchAll } from '@/lib/paginate';
 import { getSupabaseAdmin } from '@/lib/supabase';
 import { Card, CardBody, LinkButton, PageHeader } from '@/components/ui';
 import { Car, ChevronRight, FolderTree, Link2, ScanLine } from 'lucide-react';
@@ -26,13 +27,13 @@ export default async function Dashboard() {
   ]);
 
   // Top vehicles by scans (last 30 days)
-  const { data: recentScans } = await supabase
-    .from('scans')
-    .select('vehicle_id')
-    .gte('created_at', new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString());
+  const since30 = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
+  const recentScans = await fetchAll<{ vehicle_id: string }>((a, b) =>
+    supabase.from('scans').select('vehicle_id').gte('created_at', since30).order('id').range(a, b),
+  );
 
   const tally = new Map<string, number>();
-  for (const s of (recentScans as { vehicle_id: string }[]) ?? []) {
+  for (const s of recentScans) {
     tally.set(s.vehicle_id, (tally.get(s.vehicle_id) ?? 0) + 1);
   }
   const topIds = [...tally.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5);
@@ -73,7 +74,7 @@ export default async function Dashboard() {
             <Link
               key={s.label}
               href={s.href}
-              className="group rounded-2xl bg-white ring-1 ring-gray-200 shadow-sm hover:ring-gray-400 transition"
+              className="group rounded-2xl bg-white ring-1 ring-gray-200 shadow-xs hover:ring-gray-400 transition"
             >
               <div className="p-5 flex items-center gap-4">
                 <div

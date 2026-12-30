@@ -1,4 +1,6 @@
 import { getSupabaseAdmin } from '@/lib/supabase';
+import { CONTENT_MIMES } from '@/lib/upload';
+import { isUuid } from '@/lib/validate';
 import type { LinkItem } from '@/lib/types';
 
 export const dynamic = 'force-dynamic';
@@ -10,6 +12,7 @@ export const dynamic = 'force-dynamic';
  */
 export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
+  if (!isUuid(id)) return new Response('not found', { status: 404 });
   const supabase = getSupabaseAdmin();
 
   const { data } = await supabase
@@ -25,10 +28,12 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
   if (error || !file) return new Response('not found', { status: 404 });
 
   const buffer = Buffer.from(await file.arrayBuffer());
+  // Anything but the known document and image formats is only offered as a download.
+  const mime = item.mime && CONTENT_MIMES.has(item.mime) ? item.mime : null;
   return new Response(new Uint8Array(buffer), {
     headers: {
-      'content-type': item.mime || 'application/octet-stream',
-      'content-disposition': 'inline',
+      'content-type': mime ?? 'application/octet-stream',
+      'content-disposition': mime ? 'inline' : 'attachment',
       'cache-control': 'private, max-age=300',
     },
   });
