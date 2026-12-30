@@ -12,7 +12,8 @@ export async function GET(_request: Request, { params }: { params: Promise<{ buc
     headers: {
       'content-type': file.mime,
       // Every upload gets a new random name, so the content of an address never changes.
-      'cache-control': 'public, max-age=31536000, immutable',
+      // "private": Hostinger's CDN re-encodes public images and drops the security headers.
+      'cache-control': 'private, max-age=31536000, immutable',
     },
   });
 }
