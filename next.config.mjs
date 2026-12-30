@@ -8,6 +8,19 @@ const nextConfig = {
       bodySizeLimit: '25mb',
     },
   },
+  // Hostinger's CDN answers some requests for file names with brackets (from
+  // routes such as vehicles/[id]) with 404, which breaks the page.
+  webpack(config, { dev, isServer }) {
+    if (!dev && !isServer) {
+      const pattern = config.output.filename;
+      config.output.filename = (data) =>
+        (typeof pattern === 'function' ? pattern(data) : pattern).replace(
+          '[name]',
+          () => String(data.chunk?.name ?? '[name]').replace(/[[\]()]/g, '_'),
+        );
+    }
+    return config;
+  },
   async headers() {
     return [
       {
