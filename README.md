@@ -143,7 +143,8 @@ Siehe `.env.example`.
 ## Deployment bei Hostinger
 
 Die App läuft als Node.js-Website unter <https://qr.alexkremer.click>. Hostinger
-baut den verbundenen Zweig bei jedem Push neu. Die Umgebungsvariablen stehen in
+baut den verbundenen Zweig bei jedem Push neu (mit webpack statt Turbopack, weil
+Hostinger die lokalen Verbindungen sperrt, die Turbopack beim Build braucht). Die Umgebungsvariablen stehen in
 hPanel unter **Websites → qr.alexkremer.click → Umgebungsvariablen**.
 
 ---
